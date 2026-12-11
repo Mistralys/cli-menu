@@ -113,9 +113,15 @@ class PreflightError extends Error {
 }
 ```
 
+### `MIN_NODE_MAJOR`
+```ts
+const MIN_NODE_MAJOR: number
+```
+Minimum supported Node.js major version. Single source for the `checkNodeVersion()` default; `tests/node-floor.test.ts` fails when it differs from `package.json` `engines.node`, the `tsup` target or the lowest CI matrix entry.
+
 ### `checkNodeVersion(minMajor?)`
 ```ts
-function checkNodeVersion(minMajor?: number): void  // default minMajor = 18
+function checkNodeVersion(minMajor?: number): void  // default minMajor = MIN_NODE_MAJOR
 ```
 Throws `PreflightError` when the running Node.js major version is below `minMajor`.
 
@@ -219,6 +225,32 @@ Writes to stdout with optional ANSI styling. Invalid `color` values fall through
 
 ---
 
+## Checkbox prompt
+
+### `CheckboxPromptItem`
+```ts
+interface CheckboxPromptItem { id: string; label: string; desc?: string; checked: boolean; tag?: string }
+```
+
+### `CheckboxPromptOptions`
+```ts
+interface CheckboxPromptOptions { title: string; items: readonly CheckboxPromptItem[]; instructions?: string }
+```
+
+### `CheckboxPromptState`, `CheckboxPromptInput`, `CheckboxPromptReduction`
+State (`cursor`, `checked[]`), key input (`str?`, `name?`) and reducer result (`state`, `action: 'continue' | 'confirm' | 'cancel'`).
+
+### `reduceCheckboxInput(state, input): CheckboxPromptReduction`
+Pure reducer for ↑/`k`, ↓/`j`, Space, `a`, Enter, `q`.
+
+### `buildCheckboxLines(state, options): string[]`
+Pure renderer for the prompt lines.
+
+### `runCheckboxPrompt(options): Promise<string[] | null>`
+Interactive checkbox selector. Resolves with the checked ids in item order on Enter (`[]` when none), `null` on `q` or in a non-TTY, `[]` when there are no items. Registers and removes a SIGINT handler.
+
+---
+
 ## Terminal utilities
 
 ### `isRawModeSupported()`
@@ -307,4 +339,4 @@ These functions are internal and should not be referenced from outside their own
 | `renderMenu(config)` | `menu/renderer.ts` | Draws interactive menu to stdout |
 | `showInteractiveMenu(config)` | `menu/interactive.ts` | Keypress loop |
 | `runSetup(components, args)` | `setup/runner.ts` | Setup wizard orchestrator |
-| `runCheckboxMenu(components)` | `setup/checkbox-menu.ts` | Interactive checkbox TUI |
+| `runCheckboxMenu(components)` | `setup/checkbox-menu.ts` | Internal adapter over `runCheckboxPrompt` for setup components |

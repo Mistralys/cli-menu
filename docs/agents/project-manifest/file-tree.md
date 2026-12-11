@@ -61,9 +61,11 @@ src/
 │   ├── index.ts                 ← Barrel export
 │   ├── renderer.ts              ← renderMenu() — draws menu to stdout
 │   └── interactive.ts           ← showInteractiveMenu() — keypress loop
+├── prompts/
+│   └── checkbox-prompt.ts       ← runCheckboxPrompt(), reduceCheckboxInput(), buildCheckboxLines()
 ├── setup/
 │   ├── index.ts                 ← Barrel export
-│   ├── checkbox-menu.ts         ← runCheckboxMenu() — interactive TUI checkbox selector
+│   ├── checkbox-menu.ts         ← runCheckboxMenu() — adapter over runCheckboxPrompt()
 │   └── runner.ts                ← runSetup() — setup wizard orchestrator
 │
 │  ── Factory layer (sub-path) ──────────────────────────────────
@@ -86,8 +88,11 @@ tests/
 ├── help.test.ts                 ← printHelp() tests
 ├── parser.test.ts               ← parseArgs() tests
 ├── preflight.test.ts            ← PreflightError / checkNodeVersion() tests
+├── node-floor.test.ts           ← Guard: Node floor agrees across MIN_NODE_MAJOR, engines, tsup, CI
 ├── runners.test.ts              ← runScript() / runLongScript() / sh() tests
 ├── screen.test.ts               ← clearScreen() / waitForKey() tests
+├── prompts/
+│   └── checkbox-prompt.test.ts  ← runCheckboxPrompt() / reducer / renderer tests
 ├── menu/
 │   ├── interactive.test.ts      ← showInteractiveMenu() tests
 │   └── renderer.test.ts         ← renderMenu() tests

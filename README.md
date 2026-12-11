@@ -15,6 +15,7 @@ all from a single `createMenu()` call. No dependencies, no framework, no boilerp
 - **Interactive TUI menu** — keypress navigation with categories, labels, and descriptions
 - **Direct command dispatch** — invoke any command by name from the shell (`node cli.js build`)
 - **Auto-generated help** — `--help` renders a formatted reference from your command definitions
+- **Checkbox prompt** — a reusable `runCheckboxPrompt()` multi-select with pre-checked items
 - **Setup wizard** — guided multi-step environment setup via `--setup`
 - **Pre-flight checks** — validate the environment at startup before anything runs
 - **Script runners** — synchronous and async child-process helpers with cross-platform defaults
@@ -24,7 +25,7 @@ all from a single `createMenu()` call. No dependencies, no framework, no boilerp
 
 ## Requirements
 
-- Node.js ≥ 18.0.0
+- Node.js ≥ 22.0.0
 
 ## Quick Start
 
@@ -72,6 +73,26 @@ node cli.js --help
 
 The library **never** calls `process.exit()` itself. `menu.run()` resolves to a numeric exit
 code — `0` on success, non-zero on failure — so you stay in control.
+
+## Checkbox Prompt
+
+`runCheckboxPrompt` shows a keyboard-driven multi-select and resolves with the checked ids,
+or `null` on cancel (`q`) or in a non-TTY:
+
+```ts
+import { runCheckboxPrompt } from '@mistralys/cli-menu';
+
+const ids = await runCheckboxPrompt({
+  title: 'Select parts to publish:',
+  items: [
+    { id: 'personas', label: 'Personas', desc: 'Agent persona files', checked: true },
+    { id: 'skills', label: 'Skills', checked: false, tag: '(new)' },
+  ],
+});
+```
+
+Keys: ↑/↓ or j/k navigate, Space toggles, `a` toggles all, Enter confirms, `q` cancels.
+`reduceCheckboxInput` and `buildCheckboxLines` expose the pure state and rendering logic.
 
 ## Sub-path Exports
 

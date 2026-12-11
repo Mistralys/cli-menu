@@ -15,7 +15,7 @@ implementation code contradicts the manifest, the **code is likely wrong**.
 
 | Document | Contents |
 |----------|----------|
-| [README.md](docs/agents/project-manifest/README.md) | Project overview, version, and manifest index. |
+| [README.md](docs/agents/project-manifest/README.md) | Project overview and manifest index. |
 | [tech-stack.md](docs/agents/project-manifest/tech-stack.md) | Runtime, layered architecture, build tooling, distribution format. |
 | [file-tree.md](docs/agents/project-manifest/file-tree.md) | Annotated directory structure with layer annotations. |
 | [api-surface.md](docs/agents/project-manifest/api-surface.md) | All exported types, functions, and constants — signatures only. |
@@ -44,7 +44,7 @@ When you change the codebase, update the corresponding manifest documents:
 | Add/modify exported type or interface | `api-surface.md` |
 | Add new source file | `file-tree.md`, `api-surface.md` (if public) |
 | Add/remove npm dependency | `tech-stack.md` (`devDependencies` and/or `dependencies`) |
-| Change supported Node.js version | `tech-stack.md`, `.github/workflows/ci.yml` (matrix), `package.json` (`engines`) |
+| Change supported Node.js version | `MIN_NODE_MAJOR` in `src/preflight.ts`, `tech-stack.md`, `.github/workflows/ci.yml` (matrix), `package.json` (`engines`), `tsup.config.ts` (`target`) — `tests/node-floor.test.ts` enforces they agree |
 | Change layered architecture | `tech-stack.md`, `data-flows.md`, `constraints.md` |
 | Add/change dispatch step in `createMenu` | `data-flows.md` §3, `api-surface.md` §Factory |
 | Change interactive menu loop | `data-flows.md` §4 |
@@ -124,9 +124,8 @@ Unclear → Pause and request user clarification
 | Property | Value |
 |----------|-------|
 | **Package** | `@mistralys/cli-menu` |
-| **Version** | 0.1.0 |
 | **Language** | TypeScript 5.8.2 (ES2022) |
-| **Runtime** | Node.js ≥ 18 (ESM) |
+| **Runtime** | Node.js ≥ 22 (ESM) |
 | **Architecture** | Layered: factory → engine → service → primitive |
 | **Package Manager** | npm |
 | **Build Tool** | tsup (dual CJS + ESM) |
