@@ -48,6 +48,15 @@ At release-check time `CHANGELOG.md` already documents the new version while `pa
 | Dist output | Required `dist/` entry files exist |
 | Git working tree | Clean — commit before `npm version` |
 
+## Branch-aware check: the `release-check` skill
+
+AI agents can run the same checklist, and a pre-merge variant, through the [`release-check` skill](../.claude/skills/release-check/SKILL.md). The skill reads the current branch:
+
+- **On `main`:** a release check. It runs the checks above through the underlying commands (so every exit code is judged), and adds a clean install (`npm ci`), a packed-contents check (`npm pack --dry-run`), `npm audit --omit=dev --audit-level=high`, a check that `main` matches `origin/main`, a finalized-changelog check (no `**WIP; UNRELEASED**` marker) and whether `npm whoami` is logged in.
+- **On any other branch:** a pre-merge check. The same quality gates, plus a dry-run merge against `origin/main` (`git merge-tree --write-tree`), a changelog entry for the branch, a `package.json` version that the branch left alone, the zero-dependency and no-`process.exit()` invariants, tests and manifest documents for the change, and branch hygiene. Passing it means ready to merge, not ready to release.
+
+The skill only reports; it never commits, tags or pushes. `npm run release-check` remains available as a quick local run, but it has no branch awareness and exits 0 even when a check fails, so read its printed summary.
+
 ## Order matters
 
 NPM, Git and GitHub are published separately and nothing keeps them in sync, so follow the order above:

@@ -13,6 +13,7 @@ Help output also no longer fuses over-long command names into their descriptions
 - Dependencies: Fixed package vulnerabilities.
 - Setup: Setup checkbox step now uses the shared checkbox selector.
 - Release: Added a Git tag check to the release check.
+- Release: Added a branch-aware release-check skill: release check on main, pre-merge elsewhere.
 - Preflight: The node version discrepancies have been removed - now using 22 throughout.
 
 ## v1.1.0 - First-Run Wizard & Status Lines

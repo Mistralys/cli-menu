@@ -142,6 +142,15 @@ Unclear → Pause and request user clarification
 | `npm test` | Run all tests once. |
 | `npm run test:watch` | Run tests in watch mode. |
 | `npm run typecheck` | Type-check without emitting (`tsc --noEmit`). |
+| `npm run release-check` | Interactive developer release check (a subset of the `release-check` skill; its exit code does not reflect failures). |
+
+---
+
+## 🎯 Skills
+
+| Skill | File | Use When |
+|-------|------|----------|
+| `release-check` | [`.claude/skills/release-check/SKILL.md`](.claude/skills/release-check/SKILL.md) (read by Claude Code and by VS Code Copilot) | Branch-aware readiness check. On `main`: ready for `npm version` and `npm publish`. On any other branch: ready to merge into `main`. |
 
 ---
 
@@ -161,5 +170,6 @@ Unclear → Pause and request user clarification
 | Review design research notes | `docs/agents/research/` |
 | User-facing configuration reference | [docs/configuration.md](docs/configuration.md) |
 | Changelog utility docs | [docs/changelog-utilities.md](docs/changelog-utilities.md) |
+| Check release or merge readiness | [`.claude/skills/release-check/SKILL.md`](.claude/skills/release-check/SKILL.md) |
 | Run tests | `npm test` |
 | Build the library | `npm run build` |
