@@ -8,5 +8,6 @@ export * from './preflight.js';
 export * from './runners.js';
 export * from './screen.js';
 export * from './raw-mode.js';
+export * from './prompts/checkbox-prompt.js';
 export * from './version.js';
 export * from './create-menu.js';

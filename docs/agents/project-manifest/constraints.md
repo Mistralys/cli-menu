@@ -37,7 +37,7 @@ Dependencies flow downward only:
 factory → engine → service → primitive
 ```
 
-- Engine modules (`src/menu/`, `src/setup/`) must not import from `src/create-menu.ts`.
+- Engine modules (`src/menu/`, `src/setup/`, `src/prompts/`) must not import from `src/create-menu.ts`.
 - Primitive modules (`src/colors.ts`, `src/raw-mode.ts`, `src/screen.ts`) must not import from
   service or engine modules.
 - `src/types.ts` is importable from all layers (type-only, no runtime code).
@@ -63,7 +63,7 @@ are CLI-only and not shown in the interactive menu.
 ### 6. SIGINT Cleanup Is Mandatory in Interactive Modules
 
 Any module that enters raw mode for an interactive session (`showInteractiveMenu`,
-`runCheckboxMenu`) **must**:
+`runCheckboxPrompt`, and `runCheckboxMenu` through it) **must**:
 
 1. Register a `process.on('SIGINT')` handler that calls `restoreTerminal()` and re-raises the
    signal (`process.kill(process.pid, 'SIGINT')`).

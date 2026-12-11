@@ -155,16 +155,20 @@ runSetup(components, args)
 
 ---
 
-## 6. Checkbox TUI Flow (`runCheckboxMenu`)
+## 6. Checkbox TUI Flow (`runCheckboxPrompt`)
+
+`runCheckboxMenu(components)` maps components to `CheckboxPromptItem`s (`checked` from
+`detect()`, tag `(done)`) and delegates to `runCheckboxPrompt`.
 
 ```
-runCheckboxMenu(components)
+runCheckboxPrompt(options)
     │
+    ├─ Non-TTY → null; no items → []
     ├─ Register SIGINT handler
     ├─ enterRawMode()
-    ├─ Render: each component with [x]/[ ] state; pre-detected show "(done)"
+    ├─ Render (buildCheckboxLines): items with [x]/[ ] state and optional tag
     │
-    └─ loop: waitForKeypress()
+    └─ loop: keypress → reduceCheckboxInput (pure) → redraw
            │
            ├─ ↑ / 'k'   → move cursor up
            ├─ ↓ / 'j'   → move cursor down

@@ -24,7 +24,8 @@ lower layers never import from higher ones.
 ┌─────────────────────────────────────────────────────┐
 │  Factory layer       src/create-menu.ts             │  ← Public entry point
 ├─────────────────────────────────────────────────────┤
-│  Engine layer        src/menu/   src/setup/         │  ← TUI engines (interactive)
+│  Engine layer        src/menu/  src/setup/          │  ← TUI engines (interactive)
+│                      src/prompts/                   │
 ├─────────────────────────────────────────────────────┤
 │  Service layer       src/help.ts  src/version.ts    │  ← Business logic
 │                      src/runners.ts  src/parser.ts  │
@@ -39,7 +40,7 @@ lower layers never import from higher ones.
 
 **Key rules:**
 - `src/create-menu.ts` imports from both the engine and service layers but never from test code.
-- Engine layer (`src/menu/`, `src/setup/`) imports from the service and primitive layers only.
+- Engine layer (`src/menu/`, `src/setup/`, `src/prompts/`) imports from the service and primitive layers only.
 - Primitive layer modules import only Node.js built-ins.
 - `src/types.ts` is type-only; all other modules may import from it.
 - `src/index.ts` is a barrel re-export; it contains no logic.
