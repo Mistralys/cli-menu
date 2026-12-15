@@ -169,6 +169,25 @@ describe('collectChanges', () => {
   });
 });
 
+describe('collectChanges with a renamed src file', () => {
+  it('lists an R-status src file in neither lineHits nor mirrorTests (pinned behaviour)', async () => {
+    const repo = createTempGitRepo();
+    const body = "export const moved = 1;\nprocess.on('SIGINT', h);\nexport const x = 2;\n";
+    repo.commit('base', { 'src/old.ts': body });
+    repo.push('main');
+    repo.git('checkout', '-b', 'feature');
+    repo.git('mv', 'src/old.ts', 'src/renamed.ts');
+    repo.git('commit', '-q', '-m', 'rename');
+    const git = createGit({ run: gitOnlyExec().run, repo: repo.dir });
+    const changes = await collectChanges({ git } as never, 'origin/main');
+    const file = changes.files.find((f) => f.path === 'src/renamed.ts');
+    expect(file?.status).toBe('R');
+    expect(changes.groups.src).toContain('src/renamed.ts');
+    expect(changes.lineHits).not.toHaveProperty('src/renamed.ts');
+    expect(changes.mirrorTests).not.toHaveProperty('src/renamed.ts');
+  });
+});
+
 describe('policy stays out of the tool', () => {
   function jsFiles(dir: string): string[] {
     return readdirSync(dir).flatMap((name) => {

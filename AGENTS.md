@@ -11,7 +11,8 @@
 **Core Philosophy:** The Project Manifest is the canonical documentation of this codebase. If
 implementation code contradicts the manifest, the **code is likely wrong**.
 
-**Manifest location:** [`docs/agents/project-manifest/`](docs/agents/project-manifest/README.md)
+**Manifest location:** [`docs/agents/project-manifest/`](docs/agents/project-manifest/README.md)  
+The manifest ships with the package and is read by consumers' agents, so keep it accurate and free of secrets.
 
 | Document | Contents |
 |----------|----------|
@@ -44,7 +45,7 @@ When you change the codebase, update the corresponding manifest documents:
 | Add/modify exported type or interface | `api-surface.md` |
 | Add new source file | `file-tree.md`, `api-surface.md` (if public) |
 | Add/remove npm dependency | `tech-stack.md` (`devDependencies` and/or `dependencies`) |
-| Change supported Node.js version | `MIN_NODE_MAJOR` in `src/preflight.ts`, `tech-stack.md`, `.github/workflows/ci.yml` (matrix), `package.json` (`engines`), `tsup.config.ts` (`target`) — `tests/node-floor.test.ts` enforces they agree |
+| Change supported Node.js version | `MIN_NODE_MAJOR` in `src/preflight.ts`, `tech-stack.md`, `.github/workflows/ci.yml` (matrix), `package.json` (`engines`), `tsup.config.ts` (`target`) — `tests/node-floor.test.ts` enforces they agree; the CI matrix lists the floor plus the current LTS, and only its lowest entry must equal the floor |
 | Change layered architecture | `tech-stack.md`, `data-flows.md`, `constraints.md` |
 | Add/change dispatch step in `createMenu` | `data-flows.md` §3, `api-surface.md` §Factory |
 | Change interactive menu loop | `data-flows.md` §4 |
@@ -54,6 +55,7 @@ When you change the codebase, update the corresponding manifest documents:
 | Change naming convention | `constraints.md` |
 | Discover new limitation | `constraints.md` (Known Limitations) |
 | Add/change CLI-facing behaviour | `README.md` (user docs) |
+| Change what the package ships (`files`) | `PACK_POLICY` in `scripts/lib/release-check/context.js`, `SKILL.md` S4, `tech-stack.md` Distribution Format |
 | Add/change a release-check check | `.claude/skills/release-check/SKILL.md`, `docs/releasing.md`, `file-tree.md` |
 
 ---

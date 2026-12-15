@@ -77,9 +77,16 @@ function filesEntryMatcher(pattern) {
 }
 
 /**
+ * @typedef {object} PackPolicy
+ * @property {readonly string[]} forbidden Path prefixes such as `src/` that must not be packed.
+ * @property {readonly string[]} allowed Path prefixes exempt from `forbidden`.
+ * @property {readonly string[]} required Paths that must be packed, besides the package.json entry files.
+ */
+
+/**
  * @typedef {object} PackComparison
- * @property {string[]} missing Required entries absent from the pack.
- * @property {string[]} forbidden Packed paths under a forbidden prefix.
+ * @property {string[]} missing Required entries absent from the pack: the package.json entry files, then `policy.required`.
+ * @property {string[]} forbidden Packed paths under a forbidden prefix and no allowed prefix.
  * @property {string[]} emptyFilesEntries `files` entries that matched no packed path.
  * @property {string[]} unexpectedTopLevel Top-level entries neither named by `files` nor always packed.
  */
@@ -89,17 +96,21 @@ function filesEntryMatcher(pattern) {
  *
  * @param {string[]} paths Packed paths as reported by `npm pack --dry-run --json`.
  * @param {PackageJsonLike} pkg
- * @param {readonly string[]} forbiddenPrefixes Prefixes such as `src/`.
+ * @param {PackPolicy} policy
  * @returns {PackComparison}
  */
-export function comparePack(paths, pkg, forbiddenPrefixes) {
+export function comparePack(paths, pkg, policy) {
   const packed = paths.map(normalize);
   const set = new Set(packed);
   const files = Array.isArray(pkg.files) ? pkg.files : [];
   const matchers = files.map((entry) => ({ entry, re: filesEntryMatcher(entry) }));
 
-  const missing = requiredPackEntries(pkg).filter((entry) => !set.has(entry));
-  const forbidden = packed.filter((p) => forbiddenPrefixes.some((prefix) => p.startsWith(prefix)));
+  const missing = [...new Set([...requiredPackEntries(pkg), ...policy.required.map(normalize)])].filter(
+    (entry) => !set.has(entry),
+  );
+  const forbidden = packed.filter(
+    (p) => policy.forbidden.some((prefix) => p.startsWith(prefix)) && !policy.allowed.some((prefix) => p.startsWith(prefix)),
+  );
   const emptyFilesEntries = matchers
     .filter(({ re }) => !packed.some((p) => re.test(p)))
     .map(({ entry }) => entry);

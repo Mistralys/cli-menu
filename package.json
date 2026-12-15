@@ -30,7 +30,8 @@
   },
   "files": [
     "dist",
-    "docs"
+    "docs/*.md",
+    "docs/agents/project-manifest"
   ],
   "scripts": {
     "prebuild": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",

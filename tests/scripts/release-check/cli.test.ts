@@ -93,6 +93,15 @@ describe('release-check CLI', () => {
     expect(b.status).toBe(2);
   });
 
+  it('exits 2 naming --scratch for an empty or blank value', () => {
+    const repo = createTempGitRepo({ origin: false });
+    for (const value of ['', '   ']) {
+      const r = runCli(repo.dir, ['--only', 'M4', '--mode', 'pre-merge', '--no-fetch', '--scratch', value]);
+      expect(r.status).toBe(2);
+      expect(`${r.stdout}${r.stderr}`).toContain('--scratch');
+    }
+  });
+
   it('exits 3 when a selected check is skipped', () => {
     const repo = createTempGitRepo({ origin: false });
     const r = runCli(repo.dir, ['--only', 'M4', '--skip', 'M4', '--mode', 'pre-merge', '--no-fetch', '--scratch', outsideDir()]);

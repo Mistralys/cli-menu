@@ -15,7 +15,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { classifyFailure } from '../../exec.js';
-import { TIMEOUTS, FORBIDDEN_PACK_PREFIXES } from '../context.js';
+import { TIMEOUTS, PACK_POLICY } from '../context.js';
 import { comparePack, findMissingDistEntries } from '../pack.js';
 import { fail, notRun, pass } from '../runner.js';
 
@@ -277,7 +277,7 @@ const S1 = {
   requires: 'S0',
   needs: ['npm'],
   async run(ctx) {
-    return exitZeroOutcome(await runNpmStep(ctx, ['run', 'typecheck'], TIMEOUTS.npmBuild));
+    return exitZeroOutcome(await runNpmStep(ctx, ['run', 'typecheck'], TIMEOUTS.typecheck));
   },
 };
 
@@ -390,7 +390,7 @@ const S4 = {
     } catch (err) {
       return fail(`package.json could not be read: ${err instanceof Error ? err.message : String(err)}`, refs(step));
     }
-    const cmp = comparePack(paths, pkg, FORBIDDEN_PACK_PREFIXES);
+    const cmp = comparePack(paths, pkg, PACK_POLICY);
     const notes = cmp.unexpectedTopLevel.map((entry) => `unexpected top-level entry in the pack: ${entry}`);
     const problems = [];
     if (cmp.missing.length > 0) problems.push(`missing from the pack: ${cmp.missing.join(', ')}`);
@@ -398,7 +398,7 @@ const S4 = {
     if (cmp.emptyFilesEntries.length > 0) {
       problems.push(`\`files\` entries with no packed path: ${cmp.emptyFilesEntries.join(', ')}`);
     }
-    const evidence = { ...cmp, packedCount: paths.length };
+    const evidence = { ...cmp, packedCount: paths.length, policy: PACK_POLICY };
     if (problems.length > 0) {
       return fail(problems.join('; '), {
         ...refs(step),

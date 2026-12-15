@@ -3,15 +3,17 @@
 ## v1.2.0 - Checkbox Prompt & Bundled Documentation
 
 **Apps can now reuse the checkbox selector, including pre-checked items, in their own prompts.**
-All documentation now ships inside the NPM package, so it stays available with every install.
-Help output also no longer fuses over-long command names into their descriptions.
+The user guides and the project manifest now ship inside the NPM package, so agents in consuming
+projects can read how the menu works. Help output also no longer fuses over-long command names
+into their descriptions.
 
 - Prompts: Added a public, reusable checkbox selector with pre-checked items.
 - Help: Fixed over-long command names running into their descriptions.
-- Docs: Bundled all documentation in the NPM package.
+- Docs: Bundled the user guides and the project manifest in the NPM package.
 - Docs: Added a releasing guide.
 - Dependencies: Fixed package vulnerabilities.
 - Setup: Setup checkbox step now uses the shared checkbox selector.
+- Release: The packed-contents check keeps agent plans, history and research out of the package.
 - Release: Added a Git tag check to the release check.
 - Release: Added a branch-aware release-check skill: release check on main, pre-merge elsewhere.
 - Release: Moved the release checks into a tool with JSON output and an exit code that reflects failures.

@@ -117,6 +117,7 @@ import { readChangelogVersion } from '@mistralys/cli-menu/changelog';
 | [Configuration Reference](docs/configuration.md) | All `MenuConfig`, `Command`, and `SetupComponent` properties with examples |
 | [Changelog Utilities](docs/changelog-utilities.md) | Reading versions from changelogs, `package.json`, and `pyproject.toml` |
 | [Releasing](docs/releasing.md) | Maintainer release guide — checklist, tag naming, NPM/Git/GitHub order |
+| Project manifest | For AI agents: ships at `node_modules/@mistralys/cli-menu/docs/agents/project-manifest/` — start with its [README](docs/agents/project-manifest/README.md) |
 | [CHANGELOG.md](CHANGELOG.md) | Version history |
 
 ## Repositories

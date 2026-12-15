@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { npmCiNotes, parseVitestSummary, sharedChecks } from '../../../scripts/lib/release-check/checks/shared.js';
+import { PACK_POLICY, TIMEOUTS } from '../../../scripts/lib/release-check/context.js';
 import { assertRegistry, runChecks } from '../../../scripts/lib/release-check/runner.js';
 
 const FIXTURES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../fixtures/release-check');
@@ -28,7 +29,7 @@ const PKG = {
   main: './dist/index.cjs',
   module: './dist/index.js',
   types: './dist/index.d.ts',
-  files: ['dist', 'docs'],
+  files: ['dist', 'docs/*.md', 'docs/agents/project-manifest'],
 };
 
 /** A repository directory with package.json and (optionally) the dist entry files. */
@@ -50,6 +51,7 @@ function makeRepo(options: { pkg?: object; dist?: boolean } = {}) {
 function fakeContext(scripts: Record<string, Script>, repoOptions?: Parameters<typeof makeRepo>[0]) {
   const { repo, scratch } = makeRepo(repoOptions);
   const calls: string[] = [];
+  const timeouts: Record<string, number | undefined> = {};
   let n = 0;
   const exec = {
     run: () => {
@@ -59,6 +61,7 @@ function fakeContext(scripts: Record<string, Script>, repoOptions?: Parameters<t
     runNpm: async (args: string[], options: { logDir: string; capture: string; timeoutMs?: number }) => {
       const key = args.join(' ');
       calls.push(key);
+      timeouts[key] = options.timeoutMs;
       const s = scripts[key];
       if (s === undefined) throw new Error(`unscripted npm call: ${key}`);
       n += 1;
@@ -78,7 +81,7 @@ function fakeContext(scripts: Record<string, Script>, repoOptions?: Parameters<t
     },
   };
   const ctx = { exec, repo, scratch, mode: 'pre-merge' as const, gitAvailable: true, baseResolved: true };
-  return { ctx, exec, calls };
+  return { ctx, exec, calls, timeouts };
 }
 
 function check(id: string) {
@@ -169,6 +172,12 @@ describe('S1 type check', () => {
     expect(bad.detail).toContain('TS2322');
     expect(bad.log).not.toBeNull();
   });
+
+  it('runs the type check with the dedicated typecheck timeout', async () => {
+    const fake = fakeContext({ 'run typecheck': {} });
+    await run('S1', fake.ctx);
+    expect(fake.timeouts['run typecheck']).toBe(TIMEOUTS.typecheck);
+  });
 });
 
 describe('S2 test suite', () => {
@@ -244,8 +253,33 @@ describe('S4 packed contents', () => {
     expect(r.evidence.forbidden).toEqual([p]);
   });
 
+  it('fails naming a path under docs/agents/ outside the manifest', async () => {
+    const pack = JSON.parse(fixture('npm-pack-dry-run.json'));
+    pack[0].files.push({ path: 'docs/agents/research/x.md' });
+    const r = await run('S4', fakeContext({ [key]: { stdout: JSON.stringify(pack) } }).ctx);
+    expect(r.status).toBe('FAIL');
+    expect(r.detail).toContain('docs/agents/research/x.md');
+    expect(r.evidence.forbidden).toEqual(['docs/agents/research/x.md']);
+  });
+
+  it('fails when the manifest README is missing from the pack', async () => {
+    const pack = JSON.parse(fixture('npm-pack-dry-run.json'));
+    pack[0].files = pack[0].files.filter((f: { path: string }) => f.path !== 'docs/agents/project-manifest/README.md');
+    const r = await run('S4', fakeContext({ [key]: { stdout: JSON.stringify(pack) } }).ctx);
+    expect(r.status).toBe('FAIL');
+    expect(r.evidence.missing).toEqual(['docs/agents/project-manifest/README.md']);
+  });
+
+  it('passes on a pack with the manifest and the guides, and records the policy', async () => {
+    const pack = JSON.parse(fixture('npm-pack-dry-run.json'));
+    pack[0].files.push({ path: 'docs/agents/project-manifest/api-surface.md' }, { path: 'docs/releasing.md' });
+    const r = await run('S4', fakeContext({ [key]: { stdout: JSON.stringify(pack) } }).ctx);
+    expect(r.status).toBe('PASS');
+    expect(r.evidence.policy).toEqual(PACK_POLICY);
+  });
+
   it('fails on a files entry with no packed path', async () => {
-    const pkg = { ...PKG, files: ['dist', 'docs', 'extra'] };
+    const pkg = { ...PKG, files: [...PKG.files, 'extra'] };
     const r = await run('S4', fakeContext({ [key]: { stdout: fixture('npm-pack-dry-run.json') } }, { pkg }).ctx);
     expect(r.status).toBe('FAIL');
     expect(r.evidence.emptyFilesEntries).toEqual(['extra']);

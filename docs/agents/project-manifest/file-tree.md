@@ -1,7 +1,5 @@
 # File Tree — @mistralys/cli-menu
 
-Last updated: 2026-12-11 (release-check change fact set)
-
 ---
 
 ## Root
@@ -167,28 +165,38 @@ Plain JavaScript with no build step, type-checked via `npm run typecheck`.
 ### `scripts/lib/release-check/context.js` contract
 
 - **Constants.** Plain exports, no configuration file: `BASE_REF` (`origin/main`), `RELEASE_BRANCH`
-  (`main`), `FORBIDDEN_PACK_PREFIXES` (`src/`, `tests/`, `fixtures/`, `scripts/`), `WIP_MARKER`
-  (re-exports `WIP_MARKER_TEXT` from `changelog.js`), `TIMEOUTS` (npm ci/test/build 15 min, pack and
+  (`main`), `PACK_POLICY` (deep-frozen `PackPolicy`: `forbidden` `src/`, `tests/`, `fixtures/`, `scripts/`,
+  `docs/agents/`; `allowed` `docs/agents/project-manifest/`; `required`
+  `docs/agents/project-manifest/README.md`), `TIMEOUTS` (npm ci/test/build/typecheck 15 min, pack and
   audit 5 min, git 1 min, fetch 60 s), `SCRATCH_PREFIX` (`cli-menu-release-check-`) and `MODES`
   (`release`, `pre-merge`). Checks read them through `ctx`.
 - **`createContext({exec, repo, mode?, noFetch?, scratch?})`.** `exec` is required and has no
   default. Builds `ctx.git` once with `createGit({run: exec.run, repo, timeoutMs: TIMEOUTS.git})`,
   detects the mode, records tool versions, creates the scratch directory and runs `fetchBase()`
-  itself (`noFetch` skips it). The scratch location is validated before any git work.
+  itself (`noFetch` skips it). The scratch location is validated before any git work. If any step
+  after scratch creation throws, the directories the tool created are removed and the original
+  error is rethrown (see Scratch directory).
 - **Mode.** `detectMode()`: branch `main` gives `release`, any other branch `pre-merge`, a detached
   HEAD `null` (`modeSource: 'branch'`). A `mode` override wins with `modeSource: 'flag'`; an
   invalid value throws `HarnessError`.
 - **Fetch.** `fetchBase()` runs `git fetch origin` with `GIT_TERMINAL_PROMPT=0`,
   `GCM_INTERACTIVE=never` and a 60 s timeout, and sets `ctx.fetch = {status, detail}` with status
-  `ok`, `failed` or `skipped`. A failed fetch is data, not an error. It also refreshes
+  `ok`, `failed` or `skipped`. A failed fetch is data, not an error; URL userinfo in its detail
+  (`scheme://user:secret@host`) is redacted to `scheme://***@host`. It also refreshes
   `ctx.baseResolved`.
 - **Tool versions.** The git version is `ctx.gitVersion` (a string), not `ctx.git.version`, because
   `ctx.git` is the `GitClient`; the report builder maps it to `context.git.version` in the JSON
   output. npm is `ctx.npm = {via, version}` (resolution tier and version, `version` is `null` if
   unreadable), or `null` when npm cannot be resolved.
 - **Scratch directory.** `createScratch()` makes a new directory under `os.tmpdir()` (or the
-  requested one) and keeps it after the run. A directory whose realpath lies inside the repository
-  is rejected with `HarnessError`, which the CLI reports as a harness problem (exit code 2).
+  requested one) and keeps it after a successful run. It returns `{path, createdRoot}`
+  (`ScratchDirectory`): `path` is the realpath, `createdRoot` is the first directory the call
+  actually created (the `mkdtemp` path by default, or `null` when the requested directory and all
+  its parents already existed). A requested value that is blank after trimming, or whose realpath
+  lies inside the repository, is rejected with `HarnessError`, which the CLI reports as a harness
+  problem (exit code 2). When context creation fails later (for example a non-git `--repo`),
+  `createContext()` removes only `createdRoot`, so pre-existing directories and their contents
+  survive.
 
 ### `scripts/lib/release-check/changes.js` contract
 
@@ -234,15 +242,18 @@ Plain JavaScript with no build step, type-checked via `npm run typecheck`.
   a network failure gives NOT_RUN `network`.
 - **Derived lists.** S3 and S4 derive the expected entries from `package.json` (S3 through
   `findMissingDistEntries()`, whose misses are listed in `evidence.missing`), so there is no
-  hand-maintained dist list. S4 also fails on a path under `FORBIDDEN_PACK_PREFIXES` and on a
-  `files` entry with no packed path; unexpected top-level entries are notes.
+  hand-maintained dist list. S4 passes `PACK_POLICY` to `comparePack(paths, pkg, policy)`: it fails on a
+  packed path with a `forbidden` prefix and no `allowed` prefix, on an absent `required` path
+  (reported in `missing` after the entry files, deduplicated) and on a `files` entry with no packed
+  path; unexpected top-level entries are notes. The S4 evidence carries the `policy`. The `files`
+  field of `package.json` is limited to `dist`, `docs/*.md` and `docs/agents/project-manifest`.
 - **Notes and evidence.** S0 collects `npm warn` lines (at most 10) and a non-zero vulnerability
   summary as notes. S2 adds the parsed Vitest summary (files and tests passed, skipped) to
   `evidence` when the log has one, and still passes on exit 0 without it. S5 reports below-high
   advisory counts as notes and fails on any other npm error code or a non-zero exit.
 - **Unparseable JSON.** Pack or audit output that does not parse is a FAIL whose detail points to
   the log.
-- **Timeouts.** S1 and S3 share `TIMEOUTS.npmBuild`; there is no dedicated type-check timeout.
+- **Timeouts.** S1 uses `TIMEOUTS.typecheck`; S3 uses `TIMEOUTS.npmBuild`.
 - **Shared helpers.** `runNpmStep`, `refs`, `abnormal` and `failureDetail` are exported for reuse
   by `release.js` (R4).
 - **Trust.** The checks run the repository's own scripts (`npm ci`, `npm test`, `npm run build`),
@@ -406,7 +417,10 @@ tests/
 │       │                           before/after read-only snapshot test (refs, git status, index mtime)
 │       ├── pack.test.ts         ← Pack comparison and dist entry tests
 │       ├── report.test.ts       ← Human report, JSON report and list rendering tests
-│       └── runner.test.ts       ← Result model and runner tests (synthetic checks, fake exec), plus the runReleaseCheck() no-exec TypeError test
+│       ├── runner.test.ts       ← Result model and runner tests (synthetic checks, fake exec), plus the runReleaseCheck() no-exec TypeError test
+│       └── skill-drift.test.ts  ← Static drift guard: .claude/skills/release-check/SKILL.md (tool flags, step headings
+│                                   except M5, dotted check ids, exit codes) and the api-surface.md "Flags:" line
+│                                   against usageText() and CHECKS; includes altered in-memory negative cases
 └── setup/
     ├── checkbox-menu.test.ts    ← runCheckboxMenu() tests
     └── runner.test.ts           ← runSetup() tests

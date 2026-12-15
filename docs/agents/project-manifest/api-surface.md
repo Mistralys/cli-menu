@@ -341,7 +341,7 @@ package. It reports facts only; the readiness verdict stays with the `release-ch
 | 2 | Usage or harness error (no results produced) |
 | 3 | No FAIL, but at least one NOT RUN |
 
-Flags: `--json`, `--output <file>`, `--only <ids>`, `--skip <ids>`, `--mode release|pre-merge`, `--no-fetch`, `--scratch <dir>`, `--repo <dir>`, `--verbose`, `--list`, `--help`. `--list --json` prints `{schemaVersion: 1, checks: [...]}`. Details: the `scripts/release-check.js` contract in `file-tree.md`.
+Flags: `--json`, `--output <file>`, `--only <ids>`, `--skip <ids>`, `--mode release|pre-merge`, `--no-fetch`, `--scratch <dir>`, `--repo <dir>`, `--verbose`, `--list`, `--help`. `--list --json` prints `{schemaVersion: 1, checks: [...]}`. The Flags line is asserted against `usageText()` by `tests/scripts/release-check/skill-drift.test.ts`, which cuts it at the first `. `; keep that separator before any trailing sentence. Details: the `scripts/release-check.js` contract in `file-tree.md`.
 
 The interactive menu (`scripts/cli.js`) is a second consumer: its `release-check` command calls `runReleaseCheck` from `scripts/lib/release-check/index.js` and prints `formatReport()`, `verify-dist` calls `findMissingDistEntries()`, and `git-status` calls `git.readWorkingTreeStatus()`. It holds no check logic of its own.
 

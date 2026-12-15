@@ -96,6 +96,27 @@ index or working tree.
 
 ---
 
+### 8. Only the Manifest Ships from `docs/agents/`
+
+The published package carries the project manifest (`docs/agents/project-manifest/`, including
+`curation-log.md`) and nothing else under `docs/agents/`. Agent plans, history and research
+never ship.
+
+- Keep the `package.json` `files` entry for `docs/agents/` limited to `docs/agents/project-manifest`.
+  Never widen it to `docs/agents` or add `docs/agents/plans` or `docs/agents/research`.
+- When changing what ships, update `PACK_POLICY` in `scripts/lib/release-check/context.js`, the
+  `SKILL.md` S4 section and `tech-stack.md` (Distribution Format) together with `files`.
+- Keep the manifest free of secrets and of content that only makes sense inside the repository,
+  since consumers' agents read it.
+
+> **Rationale:** Consumers' agents benefit from the manifest; plans, history and research are
+> internal working material. Settled with the user on 2026-12-15 (see `curation-log.md`).
+
+**Enforcement:** Check S4 of the release-check tool compares the packed contents against
+`PACK_POLICY` (`forbidden`, `allowed`, `required`).
+
+---
+
 ## Naming Conventions
 
 | Symbol | Convention | Example |
@@ -150,6 +171,11 @@ construction on success.
 `runCheckboxMenu` requires the caller (`runSetup`) to enforce a `--all` or `--components` flag
 in non-TTY mode. Raw mode syscalls are guarded but interactive output is meaningless without
 a TTY.
+
+### 6. The Manifest Ships to Consumers
+
+The project manifest is part of the published package, so it must stay free of secrets and of
+anything that only makes sense inside the repository.
 
 ---
 

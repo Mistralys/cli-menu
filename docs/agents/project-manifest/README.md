@@ -26,6 +26,20 @@ point.
 
 ---
 
+## Reading this manifest from an installed package
+
+The manifest ships with the package, at `node_modules/@mistralys/cli-menu/docs/agents/project-manifest/`,
+so an agent working in a project that uses the menu can read it.
+
+- `src/` paths and the file tree describe the [source repository](https://github.com/Mistralys/cli-menu).
+  The installed package holds the compiled `dist/` output instead.
+- For using the library, the relevant documents are [api-surface.md](api-surface.md),
+  [data-flows.md](data-flows.md) and the [Configuration Reference](../../configuration.md)
+  (`docs/configuration.md`).
+- The sections on the release-check tooling describe repository-internal tooling, not package API.
+
+---
+
 ## Project Stats
 
 | Property | Value |

@@ -10,8 +10,15 @@
 | **Target** | ES2022 |
 | **Module system** | ESNext (source); dual CJS + ESM (dist) |
 | **Node.js** | ≥ 22.0.0 |
+| **CI** | Tested on Node 22 (floor) and 24; monthly scheduled run |
 | **`moduleResolution`** | `bundler` |
 | **Strict mode** | `true` |
+
+**CI schedule:** The monthly run (`0 6 1 * *`) and `workflow_dispatch` sit next to the push and
+pull-request triggers. GitHub disables scheduled workflows in a public repository after 60 days
+without repository activity, and scheduled runs do not count as activity. About two scheduled
+runs are therefore expected after the last push; the schedule does not cover the whole idle
+period. Re-enable the workflow with one click in the Actions tab.
 
 ---
 
@@ -96,6 +103,11 @@ The package ships dual CJS + ESM bundles. Consumers using `import` (ESM) receive
 bundle; consumers using `require()` (CJS) receive the `.cjs` bundle. TypeScript consumers
 receive `.d.ts` declarations for both entry points.
 
+The package ships `dist/`, the user guides (`docs/*.md`) and the project manifest
+(`docs/agents/project-manifest/`). Agent history, plans and research (the rest of `docs/agents/`)
+stay in the repository. The `files` field in `package.json` sets this boundary and the
+packed-contents check (S4) enforces it.
+
 `package.json` `exports` map:
 
 ```json
@@ -144,8 +156,8 @@ The `scripts/` folder holds repository-internal developer tooling: the release-c
   zero-production-dependency invariant is unaffected. The tooling requires Node 22 or newer.
 - **Typed through JSDoc.** `scripts/tsconfig.json` (`checkJs`, strict, `noEmit`) type-checks the
   tooling; `npm run typecheck` runs it after the `src/` check. `scripts/cli.js` is excluded.
-- **Not published.** The tooling is not part of the package files and not package API, so it is
-  not listed in [api-surface.md](api-surface.md).
+- **Not published.** The tooling is not part of the package files and not package API.
+  [api-surface.md](api-surface.md) describes it in its own repository-internal section.
 - **No `dist/` dependency for the release-check tool.** It runs from a fresh checkout. Only the
   menu (`scripts/cli.js`) imports `dist/`, and it checks for it first.
 - **Read-only for git.** See the "Developer tooling is read-only for git" invariant in

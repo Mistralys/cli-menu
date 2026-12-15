@@ -16,7 +16,6 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { createGit } from '../git.js';
-import { WIP_MARKER_TEXT } from './changelog.js';
 
 /** The baseline every comparison is made against. */
 export const BASE_REF = 'origin/main';
@@ -24,11 +23,20 @@ export const BASE_REF = 'origin/main';
 /** The branch a release is cut from; being on it selects `release` mode. */
 export const RELEASE_BRANCH = 'main';
 
-/** Path prefixes that must never appear in the packed tarball. */
-export const FORBIDDEN_PACK_PREFIXES = Object.freeze(['src/', 'tests/', 'fixtures/', 'scripts/']);
-
-/** Marker text of a changelog heading that is still being written. */
-export const WIP_MARKER = WIP_MARKER_TEXT;
+/**
+ * What the packed tarball may and must contain (checked by S4).
+ *
+ * A packed path is flagged when it starts with a `forbidden` prefix and with no
+ * `allowed` prefix, so `docs/agents/` stays closed to every new folder while
+ * the project manifest below it ships. Each `required` path must be packed.
+ *
+ * @type {Readonly<import('./pack.js').PackPolicy>}
+ */
+export const PACK_POLICY = Object.freeze({
+  forbidden: Object.freeze(['src/', 'tests/', 'fixtures/', 'scripts/', 'docs/agents/']),
+  allowed: Object.freeze(['docs/agents/project-manifest/']),
+  required: Object.freeze(['docs/agents/project-manifest/README.md']),
+});
 
 const MINUTE = 60_000;
 
@@ -37,6 +45,7 @@ export const TIMEOUTS = Object.freeze({
   npmCi: 15 * MINUTE,
   npmTest: 15 * MINUTE,
   npmBuild: 15 * MINUTE,
+  typecheck: 15 * MINUTE,
   pack: 5 * MINUTE,
   audit: 5 * MINUTE,
   git: MINUTE,
@@ -146,6 +155,17 @@ export async function detectMode(ctx, options = {}) {
 }
 
 /**
+ * Replaces URL userinfo (`scheme://user:secret@host`) with `***`, so a
+ * credential embedded in a remote URL never reaches the report.
+ *
+ * @param {string} text
+ * @returns {string}
+ */
+function redactUserinfo(text) {
+  return text.replace(/([a-z][a-z0-9+.-]*:\/\/)[^\s/@]+@/gi, '$1***@');
+}
+
+/**
  * Runs `git fetch origin` unless `--no-fetch` was given, and records the
  * outcome on `ctx.fetch`. A failed fetch is data, not an error: checks decide
  * what a stale `origin/main` means for them. Also refreshes `ctx.baseResolved`.
@@ -165,7 +185,7 @@ export async function fetchBase(ctx) {
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       const timedOut = /** @type {{timedOut?: boolean}} */ (err).timedOut === true;
-      outcome = { status: 'failed', detail: timedOut ? `timed out after ${TIMEOUTS.fetch} ms` : message };
+      outcome = { status: 'failed', detail: timedOut ? `timed out after ${TIMEOUTS.fetch} ms` : redactUserinfo(message) };
     }
   }
   ctx.fetch = outcome;
@@ -174,22 +194,33 @@ export async function fetchBase(ctx) {
 }
 
 /**
+ * @typedef {object} ScratchDirectory
+ * @property {string} path Absolute realpath of the scratch directory.
+ * @property {string|null} createdRoot The first directory this call actually created
+ *   (the `mkdtemp` path by default), `null` when the requested directory and all
+ *   its parents already existed. Only this tree may be removed on a failed run.
+ */
+
+/**
  * Creates the scratch directory and verifies it lies outside the repository.
  * An explicit directory is created if missing and kept; the default is a new
  * `os.tmpdir()/cli-menu-release-check-*` directory, also kept after the run.
  *
  * @param {string} repo Repository root (realpath).
  * @param {string} [requested]
- * @returns {string} Absolute realpath of the scratch directory.
+ * @returns {ScratchDirectory}
  */
 export function createScratch(repo, requested) {
   if (requested !== undefined) {
+    if (requested.trim() === '') {
+      throw new HarnessError('--scratch must not be empty or blank; pass a directory outside the repository.');
+    }
     const resolved = resolveFuture(requested);
     if (isInside(repo, resolved)) {
       throw new HarnessError(`Scratch directory ${resolved} is inside the repository ${repo}; choose one outside it.`);
     }
-    mkdirSync(resolved, { recursive: true });
-    return realpathSync(resolved);
+    const createdRoot = mkdirSync(resolved, { recursive: true }) ?? null;
+    return { path: realpathSync(resolved), createdRoot };
   }
   const created = mkdtempSync(path.join(tmpdir(), SCRATCH_PREFIX));
   const real = realpathSync(created);
@@ -197,7 +228,7 @@ export function createScratch(repo, requested) {
     rmSync(created, { recursive: true, force: true });
     throw new HarnessError(`Scratch directory ${real} is inside the repository ${repo}; pass --scratch outside it.`);
   }
-  return real;
+  return { path: real, createdRoot: created };
 }
 
 /**
@@ -222,8 +253,25 @@ export async function createContext(options) {
   }
 
   // Validate the scratch location before any git or network work happens.
-  const scratch = createScratch(repo, options.scratch);
+  const scratchDir = createScratch(repo, options.scratch);
+  try {
+    return await buildContext(options, exec, repo, scratchDir.path);
+  } catch (err) {
+    if (scratchDir.createdRoot !== null) {
+      rmSync(scratchDir.createdRoot, { recursive: true, force: true });
+    }
+    throw err;
+  }
+}
 
+/**
+ * @param {CreateContextOptions} options
+ * @param {import('../exec.js').ExecObject} exec
+ * @param {string} repo
+ * @param {string} scratch
+ * @returns {Promise<RunContext>}
+ */
+async function buildContext(options, exec, repo, scratch) {
   const git = createGit({ run: exec.run, repo, timeoutMs: TIMEOUTS.git });
 
   let gitVersion;

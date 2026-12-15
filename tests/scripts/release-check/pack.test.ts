@@ -4,7 +4,11 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { comparePack, findMissingDistEntries, requiredPackEntries } from '../../../scripts/lib/release-check/pack.js';
 
-const FORBIDDEN = ['src/', 'tests/', 'fixtures/', 'scripts/'] as const;
+const POLICY = {
+  forbidden: ['src/', 'tests/', 'fixtures/', 'scripts/', 'docs/agents/'],
+  allowed: ['docs/agents/project-manifest/'],
+  required: ['docs/agents/project-manifest/README.md'],
+} as const;
 
 const pkg = {
   main: './dist/index.cjs',
@@ -21,7 +25,7 @@ const pkg = {
     './package.json': './package.json',
     './wild/*': './dist/wild/*.js',
   },
-  files: ['dist', 'docs'],
+  files: ['dist', 'docs/*.md', 'docs/agents/project-manifest'],
 };
 
 const COMPLETE = [
@@ -35,6 +39,7 @@ const COMPLETE = [
   'dist/changelog/index.d.ts',
   'dist/changelog/index.js',
   'docs/configuration.md',
+  'docs/agents/project-manifest/README.md',
 ];
 
 describe('requiredPackEntries', () => {
@@ -59,7 +64,7 @@ describe('requiredPackEntries', () => {
 
 describe('comparePack', () => {
   it('is clean for a complete pack', () => {
-    expect(comparePack(COMPLETE, pkg, FORBIDDEN)).toEqual({
+    expect(comparePack(COMPLETE, pkg, POLICY)).toEqual({
       missing: [],
       forbidden: [],
       emptyFilesEntries: [],
@@ -69,33 +74,58 @@ describe('comparePack', () => {
 
   it('flags a missing entry', () => {
     const paths = COMPLETE.filter((p) => p !== 'dist/index.d.cts');
-    expect(comparePack(paths, pkg, FORBIDDEN).missing).toEqual(['dist/index.d.cts']);
+    expect(comparePack(paths, pkg, POLICY).missing).toEqual(['dist/index.d.cts']);
   });
 
-  it.each(FORBIDDEN)('flags a path under %s', (prefix) => {
-    const result = comparePack([...COMPLETE, `${prefix}x.ts`], pkg, FORBIDDEN);
+  it.each(POLICY.forbidden)('flags a path under %s', (prefix) => {
+    const result = comparePack([...COMPLETE, `${prefix}x.ts`], pkg, POLICY);
     expect(result.forbidden).toEqual([`${prefix}x.ts`]);
+  });
+
+  it('flags a path under docs/agents/ outside the manifest', () => {
+    const result = comparePack([...COMPLETE, 'docs/agents/plans/x.md'], pkg, POLICY);
+    expect(result.forbidden).toEqual(['docs/agents/plans/x.md']);
+  });
+
+  it('allows paths under the allowed manifest prefix', () => {
+    const result = comparePack([...COMPLETE, 'docs/agents/project-manifest/api-surface.md'], pkg, POLICY);
+    expect(result.forbidden).toEqual([]);
+  });
+
+  it('reports an absent required path after the entry files, deduplicated', () => {
+    const paths = COMPLETE.filter((p) => p !== 'dist/index.d.cts' && p !== 'docs/agents/project-manifest/README.md');
+    expect(comparePack(paths, pkg, POLICY).missing).toEqual([
+      'dist/index.d.cts',
+      'docs/agents/project-manifest/README.md',
+    ]);
+    const overlapping = { ...POLICY, required: ['dist/index.js', 'docs/agents/project-manifest/README.md'] };
+    expect(comparePack(paths.filter((p) => p !== 'dist/index.js'), pkg, overlapping).missing).toEqual([
+      'dist/index.js',
+      'dist/index.d.cts',
+      'docs/agents/project-manifest/README.md',
+    ]);
   });
 
   it('flags an empty files entry', () => {
     const paths = COMPLETE.filter((p) => !p.startsWith('docs/'));
-    expect(comparePack(paths, pkg, FORBIDDEN).emptyFilesEntries).toEqual(['docs']);
+    expect(comparePack(paths, pkg, POLICY).emptyFilesEntries).toEqual(['docs/*.md', 'docs/agents/project-manifest']);
   });
 
   it('flags unexpected top-level entries once, and tolerates always-packed files', () => {
-    const result = comparePack([...COMPLETE, 'notes.txt', 'notes/a.txt', 'notes/b.txt', 'LICENSE.md'], pkg, FORBIDDEN);
+    const result = comparePack([...COMPLETE, 'notes.txt', 'notes/a.txt', 'notes/b.txt', 'LICENSE.md'], pkg, POLICY);
     expect(result.unexpectedTopLevel).toEqual(['notes.txt', 'notes']);
   });
 
   it('normalises backslashes and matches glob files entries', () => {
     const globPkg = { files: ['dist/**/*.js'], main: 'dist/a.js' };
-    expect(comparePack(['package.json', 'dist\\a.js'], globPkg, FORBIDDEN)).toEqual({
+    const globPolicy = { ...POLICY, required: [] };
+    expect(comparePack(['package.json', 'dist\\a.js'], globPkg, globPolicy)).toEqual({
       missing: [],
       forbidden: [],
       emptyFilesEntries: [],
       unexpectedTopLevel: [],
     });
-    expect(comparePack(['package.json', 'dist/a.map'], globPkg, FORBIDDEN).emptyFilesEntries).toEqual(['dist/**/*.js']);
+    expect(comparePack(['package.json', 'dist/a.map'], globPkg, globPolicy).emptyFilesEntries).toEqual(['dist/**/*.js']);
   });
 });
 
