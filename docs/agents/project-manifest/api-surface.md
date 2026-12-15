@@ -329,6 +329,24 @@ Returns `"vX.Y.Z"` from `pyproject.toml` in `dirPath`, or `"unknown"`.
 
 ---
 
+## Release-check tooling (repository-internal, not exported)
+
+`scripts/release-check.js` is run through `npm run release-check` and is not part of the published
+package. It reports facts only; the readiness verdict stays with the `release-check` skill.
+
+| Exit code | Meaning |
+|-----------|---------|
+| 0 | No FAIL and no NOT RUN |
+| 1 | At least one FAIL |
+| 2 | Usage or harness error (no results produced) |
+| 3 | No FAIL, but at least one NOT RUN |
+
+Flags: `--json`, `--output <file>`, `--only <ids>`, `--skip <ids>`, `--mode release|pre-merge`, `--no-fetch`, `--scratch <dir>`, `--repo <dir>`, `--verbose`, `--list`, `--help`. `--list --json` prints `{schemaVersion: 1, checks: [...]}`. Details: the `scripts/release-check.js` contract in `file-tree.md`.
+
+The interactive menu (`scripts/cli.js`) is a second consumer: its `release-check` command calls `runReleaseCheck` from `scripts/lib/release-check/index.js` and prints `formatReport()`, `verify-dist` calls `findMissingDistEntries()`, and `git-status` calls `git.readWorkingTreeStatus()`. It holds no check logic of its own.
+
+---
+
 ## Internal-only (not exported)
 
 These functions are internal and should not be referenced from outside their own module:

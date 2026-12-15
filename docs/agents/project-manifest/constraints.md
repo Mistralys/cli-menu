@@ -25,7 +25,9 @@ The library never calls `process.exit()`. All execution paths return a numeric e
 **Applies to:** `src/create-menu.ts`, all engine modules, all service modules.
 
 **Exception:** The entry point script provided _by the consumer_ (e.g. `scripts/cli.js`) should
-call `process.exit(await menu.run(...))`. This is user code, not library code.
+call `process.exit(await menu.run(...))`. This is user code, not library code. The release-check
+entry point `scripts/release-check.js` is developer tooling, not library code, and sets
+`process.exitCode` instead of calling `process.exit()`, so large output on a pipe is flushed.
 
 ---
 
@@ -71,6 +73,26 @@ Any module that enters raw mode for an interactive session (`showInteractiveMenu
 
 Failing to do this leaves the terminal in raw mode after Ctrl+C, which corrupts the console
 for the user.
+
+---
+
+### 7. Developer Tooling Is Read-Only for Git
+
+The tooling under `scripts/` (the release-check tool) must never change a repository's refs,
+index or working tree.
+
+- **Allowlist.** `scripts/lib/git.js` issues only read-only commands: `branch --show-current`,
+  `fetch origin`, `rev-parse`, `rev-list`, `merge-tree`, `diff`, `show`, `status`, `ls-files`,
+  `tag --list`, `log` and `version`. Anything else throws before a process is spawned. Two allowed
+  commands still write by design: `fetch origin` updates remote-tracking refs and `FETCH_HEAD`, and
+  `merge-tree --write-tree` writes unreferenced objects.
+- **One spawn point.** `scripts/lib/exec.js` is the only module under `scripts/lib/` that imports
+  `node:child_process`. Entry points create one exec object with `createExec()` and inject it.
+- **One git issuer.** The `GitClient` from `git.js`, fed the injected `exec.run`, is the only code
+  that issues git commands.
+
+**Enforcement:** `tests/scripts/release-check/read-only.test.ts` scans `scripts/` and
+`tests/scripts/` statically and checks refs, status and index before and after a run.
 
 ---
 
@@ -145,8 +167,13 @@ a TTY.
   beforeEach(() => { origIsTTY = process.stdout.isTTY; });
   afterEach(() => { Object.defineProperty(process.stdout, 'isTTY', { value: origIsTTY, writable: true }); });
   ```
-- Fixtures live in `fixtures/` (changelog files, `package.json`, `pyproject.toml`). Do not
-  create fixture files directly in `tests/`.
+- Fixtures live in `fixtures/` (changelog files, `package.json`, `pyproject.toml`, and the
+  captured npm output and changelogs in `fixtures/release-check/`). Do not create fixture files
+  directly in `tests/`.
+- `tests/scripts/` mirrors `scripts/`. Release-check tool tests pass a fake `exec` to
+  `runReleaseCheck()`, or `gitOnlyExec()` for git-dependent tests in temporary repositories
+  (`createTempGitRepo()`), and spawn the CLI only through `runCli()` against a temporary
+  repository, never against the real one. Shipped tooling never detects the test runner.
 - Integration tests (`tests/integration.test.ts`) are end-to-end — they call `createMenu()`
   with a real (non-mocked) `printHelp` and only stub `showInteractiveMenu` for TTY
   compatibility.

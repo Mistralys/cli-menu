@@ -38,8 +38,8 @@
     "dev": "tsup --watch",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc --noEmit",
-    "release-check": "node scripts/cli.js release-check",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p scripts/tsconfig.json",
+    "release-check": "node scripts/release-check.js",
     "menu": "node scripts/cli.js"
   },
   "devDependencies": {

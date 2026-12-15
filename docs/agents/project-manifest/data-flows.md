@@ -217,3 +217,39 @@ both are rendered through the same `formatEntry()` call.
 
 This library has no template context or merge logic. All configuration is passed explicitly
 via `MenuConfig` — there is no ambient config resolution or file-based discovery.
+
+---
+
+## 9. Release-check tool
+
+`node scripts/release-check.js` (`npm run release-check`). Repository-internal tooling, not part of
+the library's flows above. Module contracts are in [file-tree.md](file-tree.md).
+
+```
+argv
+  → args.js          parseCliArgs() (strict); a bad flag throws UsageError
+  → context.js       createContext({exec, repo, mode, noFetch, scratch})
+                       detect mode (main → release, other branch → pre-merge, detached HEAD → null;
+                       --mode overrides), git fetch origin (failure is data), scratch directory,
+                       tool versions
+  → runner.js        select checks (--only / --skip, mode filter), run in registry order
+                       requires → a failed or unrun prerequisite blocks the check (NOT RUN)
+                       needs    → npm, git, base and fresh-base resolved before run();
+                                  an unmet need is NOT RUN, never FAIL
+  → checks/          mechanical checks run commands (npm ci, typecheck, test, build, pack, audit)
+                       or read git through GitClient and yield PASS / FAIL / NOT RUN
+                       evidence checks read the shared collectChanges() fact set (one diff per
+                       base) and yield REVIEW, never FAIL
+  → report.js        buildReport() → human table or JSON (schemaVersion 1); --output also writes
+                       the JSON to a file outside the repository
+  → exit code        0 no FAIL and no NOT RUN, 1 a FAIL, 3 no FAIL but a NOT RUN,
+                       2 usage or harness error (no results)
+```
+
+- **Failures of the tool itself.** A bug in a check becomes NOT RUN `internal-error`; it is never
+  reported as PASS or FAIL.
+- **No verdict.** Neither output format emits `READY`, `NOT READY` or `ACCEPTED`. The
+  `release-check` skill runs the tool, judges the REVIEW evidence by its own rules and issues the
+  verdict.
+- **Menu consumer.** `scripts/cli.js` calls `runReleaseCheck()` and `formatReport()` from
+  `scripts/lib/release-check/index.js` with its own `createExec()`; it holds no check logic.

@@ -1,0 +1,6 @@
+ RUN  v4.1.4 /repo
+
+ Test Files  1 failed | 20 passed | 1 skipped (22)
+      Tests  2 failed | 499 passed | 3 skipped (504)
+   Start at  14:57:42
+   Duration  2.17s

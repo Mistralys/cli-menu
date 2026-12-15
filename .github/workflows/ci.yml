@@ -37,11 +37,5 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Verify dist output
-        run: |
-          node -e "
-            const fs = require('fs');
-            ['dist/index.js','dist/index.cjs','dist/changelog/index.js','dist/changelog/index.cjs']
-              .forEach(f => fs.accessSync(f));
-            console.log('dist output verified');
-          "
+      - name: Verify packed contents
+        run: node scripts/release-check.js --only S4 --no-fetch

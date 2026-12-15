@@ -14,6 +14,8 @@ Help output also no longer fuses over-long command names into their descriptions
 - Setup: Setup checkbox step now uses the shared checkbox selector.
 - Release: Added a Git tag check to the release check.
 - Release: Added a branch-aware release-check skill: release check on main, pre-merge elsewhere.
+- Release: Moved the release checks into a tool with JSON output and an exit code that reflects failures.
+- Release: The release-check skill now runs the tool for its mechanical checks.
 - Preflight: The node version discrepancies have been removed - now using 22 throughout.
 
 ## v1.1.0 - First-Run Wizard & Status Lines

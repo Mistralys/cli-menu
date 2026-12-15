@@ -128,5 +128,28 @@ zero-dependency invariant is architectural — see [constraints.md](constraints.
 | `dev` | `tsup --watch` | Watch-mode build |
 | `test` | `vitest run` | Run all tests once |
 | `test:watch` | `vitest` | Watch-mode tests |
-| `typecheck` | `tsc --noEmit` | Type-check without emitting |
+| `typecheck` | `tsc --noEmit && tsc --noEmit -p scripts/tsconfig.json` | Type-check `src/` and the `scripts/` tooling (via `scripts/tsconfig.json`, `checkJs`) without emitting |
+| `release-check` | `node scripts/release-check.js` | Mechanical release and pre-merge checks, reported as a human table or JSON (`--json`); see Developer Tooling |
+| `menu` | `node scripts/cli.js` | Developer menu that dogfoods the library; needs a built `dist/` |
 | `prebuild` | `node -e "..."` | Clean `dist/` before build |
+
+---
+
+## Developer Tooling
+
+The `scripts/` folder holds repository-internal developer tooling: the release-check tool
+(`scripts/release-check.js` with `scripts/lib/`) and the developer menu (`scripts/cli.js`).
+
+- **Plain ESM JavaScript, Node built-ins only.** No build step and no third-party packages; the
+  zero-production-dependency invariant is unaffected. The tooling requires Node 22 or newer.
+- **Typed through JSDoc.** `scripts/tsconfig.json` (`checkJs`, strict, `noEmit`) type-checks the
+  tooling; `npm run typecheck` runs it after the `src/` check. `scripts/cli.js` is excluded.
+- **Not published.** The tooling is not part of the package files and not package API, so it is
+  not listed in [api-surface.md](api-surface.md).
+- **No `dist/` dependency for the release-check tool.** It runs from a fresh checkout. Only the
+  menu (`scripts/cli.js`) imports `dist/`, and it checks for it first.
+- **Read-only for git.** See the "Developer tooling is read-only for git" invariant in
+  [constraints.md](constraints.md).
+- **Judgement stays outside the tool.** The tool gathers facts; the `release-check` skill
+  (`.claude/skills/release-check/SKILL.md`) judges the evidence and issues the verdict. See
+  [data-flows.md](data-flows.md) §9.

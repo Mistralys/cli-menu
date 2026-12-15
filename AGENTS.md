@@ -54,6 +54,7 @@ When you change the codebase, update the corresponding manifest documents:
 | Change naming convention | `constraints.md` |
 | Discover new limitation | `constraints.md` (Known Limitations) |
 | Add/change CLI-facing behaviour | `README.md` (user docs) |
+| Add/change a release-check check | `.claude/skills/release-check/SKILL.md`, `docs/releasing.md`, `file-tree.md` |
 
 ---
 
@@ -141,8 +142,18 @@ Unclear → Pause and request user clarification
 | `npm run dev` | Watch-mode build. |
 | `npm test` | Run all tests once. |
 | `npm run test:watch` | Run tests in watch mode. |
-| `npm run typecheck` | Type-check without emitting (`tsc --noEmit`). |
-| `npm run release-check` | Interactive developer release check (a subset of the `release-check` skill; its exit code does not reflect failures). |
+| `npm run typecheck` | Type-check without emitting: `src/` via `tsc --noEmit`, then the `scripts/` tooling via `tsc --noEmit -p scripts/tsconfig.json` (`checkJs`). |
+| `npm run release-check` | Runs `scripts/release-check.js`: the mechanical release and pre-merge checks, reported as a human table or JSON (`--json`). Facts only; the readiness verdict stays with the `release-check` skill. Exit codes: 0 clean, 1 a check failed, 2 usage or harness error, 3 no failure but a check did not run. `--help` lists every flag. |
+| `npm run menu` | Runs `scripts/cli.js`, the developer menu (also `menu.sh` / `menu.cmd`, which install dependencies and build `dist/` first). Needs a built `dist/`. |
+
+### Developer Scripts
+
+Repository-internal tooling, not part of the published package. Plain ESM JavaScript, Node built-ins only, type-checked by `npm run typecheck`.
+
+| Script | Purpose | Typical agent invocation |
+|--------|---------|--------------------------|
+| `scripts/release-check.js` | Mechanical release and pre-merge checks; facts only, the verdict stays with the `release-check` skill. | `node scripts/release-check.js --list` (check inventory); `node scripts/release-check.js --only <id> --json` (one check as JSON); `node scripts/release-check.js --output <file outside the repo>` (full JSON report). |
+| `scripts/cli.js` | Developer menu that dogfoods the library. Its `release-check`, `verify-dist` and `git-status` commands delegate to the tool in `scripts/lib/`. Needs `dist/` (`npm run build`). | `npm run menu`, or `node scripts/cli.js <command>`. |
 
 ---
 
@@ -165,11 +176,11 @@ Unclear → Pause and request user clarification
 | Understand build + dispatch flows | [data-flows.md](docs/agents/project-manifest/data-flows.md) |
 | Check naming rules or invariants | [constraints.md](docs/agents/project-manifest/constraints.md) |
 | Understand the tech stack + layers | [tech-stack.md](docs/agents/project-manifest/tech-stack.md) |
-| See test fixtures | `fixtures/changelogs/` and `fixtures/manifests/` |
+| See test fixtures | `fixtures/changelogs/`, `fixtures/manifests/` and `fixtures/release-check/` |
 | Review agent work plans (historical) | `docs/agents/plans/` |
 | Review design research notes | `docs/agents/research/` |
 | User-facing configuration reference | [docs/configuration.md](docs/configuration.md) |
 | Changelog utility docs | [docs/changelog-utilities.md](docs/changelog-utilities.md) |
-| Check release or merge readiness | [`.claude/skills/release-check/SKILL.md`](.claude/skills/release-check/SKILL.md) |
+| Check release or merge readiness | [`.claude/skills/release-check/SKILL.md`](.claude/skills/release-check/SKILL.md) (runs `scripts/release-check.js`; `node scripts/release-check.js --list` shows the checks) |
 | Run tests | `npm test` |
 | Build the library | `npm run build` |
