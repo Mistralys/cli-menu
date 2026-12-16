@@ -401,4 +401,87 @@ helpVariants: [
 
 ---
 
+## `runCheckboxPrompt()`
+
+```ts
+function runCheckboxPrompt(options: CheckboxPromptOptions): Promise<string[] | null>
+```
+
+A keyboard-driven multi-select prompt. It is the same selector the built-in setup wizard uses
+for its checkbox step, and it is exported so applications can reuse it in their own prompts.
+
+```ts
+import { runCheckboxPrompt } from '@mistralys/cli-menu';
+```
+
+### `CheckboxPromptOptions`
+
+| Property | Type | Required | Description |
+|---|---|---|---|
+| `title` | `string` | yes | Heading shown above the list. |
+| `items` | `readonly CheckboxPromptItem[]` | yes | Items to display. Their `checked` flags are the initial selection. |
+| `instructions` | `string` | no | Replaces the key-binding hint line. Defaults to a summary of the key bindings below. |
+
+### `CheckboxPromptItem`
+
+| Property | Type | Required | Description |
+|---|---|---|---|
+| `id` | `string` | yes | Stable identifier returned in the result when the item is checked. |
+| `label` | `string` | yes | Display label. |
+| `desc` | `string` | no | Description rendered below the label. |
+| `checked` | `boolean` | yes | Whether the item starts checked. |
+| `tag` | `string` | no | Dimmed suffix rendered after the label, e.g. `(new)`. |
+
+### Example
+
+```ts
+const selected = await runCheckboxPrompt({
+  title: 'Select components to install',
+  items: [
+    { id: 'personas', label: 'Personas', desc: 'Agent persona files', checked: true },
+    { id: 'skills',   label: 'Skills',   checked: false, tag: '(new)' },
+  ],
+});
+
+if (selected === null) {
+  // Cancelled with q, or not running in a TTY.
+} else {
+  // selected is the array of checked ids, in item order, e.g. ['personas'].
+}
+```
+
+### Key bindings
+
+| Key | Action |
+|---|---|
+| `↑` / `k` | Move the cursor up |
+| `↓` / `j` | Move the cursor down |
+| `Space` | Toggle the highlighted item |
+| `a` | Check all items, or uncheck all when everything is already checked |
+| `Enter` | Confirm the selection |
+| `q` | Cancel |
+
+### Result
+
+The promise resolves with:
+
+- the ids of the checked items, in item order, when the user presses `Enter` (an empty array
+  when nothing is checked);
+- `null` when the user cancels with `q`, or immediately when the terminal is not a TTY;
+- an empty array immediately when `items` is empty.
+
+Treat `null` as "no answer" and `[]` as "confirmed with nothing selected".
+
+### Pure helpers
+
+The state and rendering logic are also exported, so you can test them or build a custom
+prompt without a terminal:
+
+- `reduceCheckboxInput(state, input)` — applies one key press to a `CheckboxPromptState`
+  (`{ cursor, checked }`) and returns the next state plus an `action` of `'continue'`,
+  `'confirm'` or `'cancel'`.
+- `buildCheckboxLines(state, options)` — returns the lines to print for a given state.
+
+---
+
 **See also:** [README](../README.md) — quick-start guide and full feature overview.
