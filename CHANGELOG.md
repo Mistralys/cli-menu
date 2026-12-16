@@ -1,32 +1,35 @@
 # CLI Menu Changelog
 
-## v1.2.0 - Checkbox Prompt & Bundled Documentation
+## v1.2.0 - Agent-Friendly CLI & Checkbox Prompt (Breaking-XS)
 
-**Apps can now reuse the checkbox selector, including pre-checked items, in their own prompts.**
-The user guides and the project manifest now ship inside the NPM package, so agents in consuming
-projects can read how the menu works. Help output also no longer fuses over-long command names
-into their descriptions.
+**Menu apps are now scriptable: help works everywhere, errors set exit codes, typos get suggestions.**
+Apps can also reuse the checkbox selector, with pre-checked items, in their own prompts. The user
+guides and project manifest now ship in the NPM package, so agents in consuming projects can read them.
 
-- Core: `hidden` now hides a command from the interactive menu only; it still runs directly and is listed in help (use `helpHidden` to drop it from help).
-- Core: Command handlers can return an exit code; an error thrown by a command is printed to stderr and exits with code 1.
-- Core: Added `propagateCommandErrors` to let command errors propagate out of `run()` instead of being reported.
-- Core: Unknown commands get "did you mean" suggestions, and the non-interactive no-command error lists the available commands.
+- Core: Hidden commands now only leave the interactive menu; they still run and show in help.
+- Core: Command handlers can return an exit code; thrown errors print to stderr and exit with 1.
+- Core: Added `propagateCommandErrors` to let command errors escape instead of being reported.
+- Core: Unknown commands get "did you mean" suggestions; the no-command error lists commands.
 - Help: `--help`, `-h` and `--version` now work without a command.
-- Help: Added `help <command>` (with new `usage` and `details` fields) and `<command> --help` for commands that declare them.
+- Help: Added `help <command>` and `<command> --help` with per-command usage and details.
 - Help: Added `help --json` for a machine-readable command listing.
-- Parser: Added `parseFlags()` to split handler arguments into values and positionals.
-- Prompts: Added a public, reusable checkbox selector with pre-checked items.
 - Help: Fixed over-long command names running into their descriptions.
-- Docs: Bundled the user guides and the project manifest in the NPM package.
-- Docs: Added a releasing guide.
-- Dependencies: Fixed package vulnerabilities.
+- Parser: Added `parseFlags()` to split handler arguments into flags and positionals.
+- Prompts: Added a public, reusable checkbox selector with pre-checked items.
 - Setup: Setup checkbox step now uses the shared checkbox selector.
-- Release: The packed-contents check keeps agent plans, history and research out of the package.
-- Release: Added a Git tag check to the release check.
-- Release: Added a branch-aware release-check skill: release check on main, pre-merge elsewhere.
-- Release: Moved the release checks into a tool with JSON output and an exit code that reflects failures.
-- Release: The release-check skill now runs the tool for its mechanical checks.
-- Preflight: The node version discrepancies have been removed - now using 22 throughout.
+- Docs: Bundled the user guides and project manifest in the NPM package.
+- Docs: Added a releasing guide.
+- Release: Moved release checks into a tool with JSON output and failure-reflecting exit codes.
+- Release: Added a branch-aware release-check skill that runs the tool's mechanical checks.
+- Release: Added a Git tag check; packed contents now exclude agent plans, history and research.
+- Preflight: Unified the Node.js minimum on version 22.
+- Dependencies: Fixed package vulnerabilities.
+
+### Breaking Changes
+
+Commands marked `hidden` are now removed from the interactive menu only; they still run directly and
+appear in help. Add `helpHidden` to drop them from help too. Errors thrown by commands are now printed
+to stderr and exit with code 1; set `propagateCommandErrors` to handle them yourself.
 
 ## v1.1.0 - First-Run Wizard & Status Lines
 - Menu: Added `statusLines` — synchronous renderers injected below the version line in the header.
