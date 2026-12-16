@@ -219,7 +219,9 @@ export function createScratch(repo, requested) {
     if (isInside(repo, resolved)) {
       throw new HarnessError(`Scratch directory ${resolved} is inside the repository ${repo}; choose one outside it.`);
     }
-    const createdRoot = mkdirSync(resolved, { recursive: true }) ?? null;
+    const made = mkdirSync(resolved, { recursive: true });
+    // On Windows, recursive mkdir reports the first created directory with a `\\?\` namespace prefix.
+    const createdRoot = made === undefined ? null : made.replace(/^\\\\\?\\(?=[A-Za-z]:)/, '');
     return { path: realpathSync(resolved), createdRoot };
   }
   const created = mkdtempSync(path.join(tmpdir(), SCRATCH_PREFIX));
