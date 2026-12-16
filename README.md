@@ -1,7 +1,5 @@
 # CLI Menu
 
-[![CI](https://github.com/Mistralys/cli-menu/actions/workflows/ci.yml/badge.svg)](https://github.com/Mistralys/cli-menu/actions/workflows/ci.yml)
-
 Build interactive CLI menus in TypeScript without pulling in a single dependency.
 
 ## What is CLI Menu?
@@ -100,3 +98,21 @@ Run `node cli.mjs` with no arguments to open the interactive menu.
 | [Releasing](docs/releasing.md) | Release guide for maintainers |
 | [GitHub](https://github.com/Mistralys/cli-menu) | Source code and issues |
 | [NPM](https://www.npmjs.com/package/@mistralys/cli-menu) | Package page |
+
+---
+
+## **License**
+
+[MIT License](/LICENSE)
+
+## Like it? A tea is appreciated!
+
+<a href="https://buymeacoffee.com/aeonoftime"><img src="docs/images/buy-me-a-tea.png" alt="Buy me a tea" width="200"></a>
+
+## Credits
+
+I created this for my own use, and decided to share it with the community.
+
+It was entirely developed using **AI-assisted coding techniques** with the agent personas from my [AI Insights](https://github.com/Mistralys/ai-insights) project. If you are interested in the development process, the folder [docs/agents/implementation-history](./docs/agents/implementation-history) contains the individual agent plans used to incrementally build and maintain the library.
+
+> NOTE: My guidance, the use of personas and detailed implementation plans guarantee that this is not a vibe-coded library.
