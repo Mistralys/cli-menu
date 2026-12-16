@@ -107,7 +107,7 @@ Run `node cli.mjs` with no arguments to open the interactive menu.
 
 ## Like it? A tea is appreciated!
 
-<a href="https://buymeacoffee.com/aeonoftime"><img src="docs/images/buy-me-a-tea.png" alt="Buy me a tea" width="200"></a>
+<a href="https://buymeacoffee.com/aeonoftime"><img src="https://raw.githubusercontent.com/Mistralys/cli-menu/main/docs/images/buy-me-a-tea.png" alt="Buy me a tea" width="200"></a>
 
 ## Credits
 
