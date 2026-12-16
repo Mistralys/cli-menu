@@ -1,0 +1,18 @@
+[
+  {
+    "id": "@mistralys/cli-menu@1.1.0",
+    "name": "@mistralys/cli-menu",
+    "version": "1.1.0",
+    "files": [
+      { "path": "LICENSE", "size": 1070, "mode": 420 },
+      { "path": "README.md", "size": 5000, "mode": 420 },
+      { "path": "dist/index.cjs", "size": 100, "mode": 420 },
+      { "path": "dist/index.d.ts", "size": 100, "mode": 420 },
+      { "path": "dist/index.js", "size": 100, "mode": 420 },
+      { "path": "docs/agents/project-manifest/README.md", "size": 100, "mode": 420 },
+      { "path": "docs/configuration.md", "size": 100, "mode": 420 },
+      { "path": "package.json", "size": 900, "mode": 420 }
+    ],
+    "entryCount": 8
+  }
+]

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { printHelp } from '../src/help.js';
+import { printCommandHelp, printHelp, printHelpJson } from '../src/help.js';
 import { C } from '../src/colors.js';
 import type { Command, MenuConfig } from '../src/types.js';
 
@@ -104,15 +104,15 @@ describe('printHelp()', () => {
 
   // ── Visibility filtering ────────────────────────────────────────────────
 
-  it('excludes commands with hidden: true', () => {
+  it('still lists commands with hidden: true (hidden only affects the interactive menu)', () => {
     const commands = [
       makeCommand({ id: 'visible', category: 'Cat' }),
-      makeCommand({ id: 'secret', category: 'Cat', hidden: true }),
+      makeCommand({ id: 'menu-hidden', category: 'Cat', hidden: true }),
     ];
     printHelp(commands, makeConfig());
 
     expect(output).toContain('visible');
-    expect(output).not.toContain('secret');
+    expect(output).toContain('menu-hidden');
   });
 
   it('excludes commands with helpHidden: true', () => {
@@ -126,7 +126,7 @@ describe('printHelp()', () => {
     expect(output).not.toContain('nohelp');
   });
 
-  it('excludes a command with both hidden and helpHidden set', () => {
+  it('excludes a command with both hidden and helpHidden set (helpHidden wins)', () => {
     const commands = [
       makeCommand({ id: 'double-hidden', category: 'Cat', hidden: true, helpHidden: true }),
     ];
@@ -318,5 +318,160 @@ describe('printHelp()', () => {
   it('outputs the footer line', () => {
     printHelp([], makeConfig());
     expect(output).toContain('Run without arguments for interactive mode.');
+  });
+
+  // ── Synthetic help entry ──────────────────────────────────────────────────
+
+  it('advertises the help <command> and help --json forms on the synthetic help entry', () => {
+    printHelp([], makeConfig());
+    expect(output).toContain('help <command>');
+    expect(output).toContain('help --json');
+  });
+
+  it('omits the help variants when the caller registered its own help command', () => {
+    printHelp([makeCommand({ id: 'help', category: 'Cat' })], makeConfig());
+    expect(output).not.toContain('help <command>');
+    expect(output).not.toContain('help --json');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// printCommandHelp()
+// ---------------------------------------------------------------------------
+
+describe('printCommandHelp()', () => {
+  let output: string;
+
+  beforeEach(() => {
+    output = '';
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk: string | Uint8Array) => {
+      output += String(chunk);
+      return true;
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('prints the id, description and category', () => {
+    printCommandHelp(makeCommand({ id: 'build', category: 'Build', description: 'Compile it' }));
+    expect(output).toContain('build');
+    expect(output).toContain('Compile it');
+    expect(output).toContain('Category: Build');
+  });
+
+  it('prints the usage line and details when declared', () => {
+    printCommandHelp(
+      makeCommand({
+        id: 'build',
+        category: 'Build',
+        usage: 'node cli.js build [--watch]',
+        details: 'Line one.\nLine two.',
+      }),
+    );
+    expect(output).toContain('Usage: node cli.js build [--watch]');
+    expect(output).toContain('Line one.\nLine two.');
+  });
+
+  it('omits the Usage and Forms sections when nothing is declared', () => {
+    printCommandHelp(makeCommand({ id: 'build', category: 'Build' }));
+    expect(output).not.toContain('Usage:');
+    expect(output).not.toContain('Forms:');
+  });
+
+  it('lists helpVariants under Forms', () => {
+    printCommandHelp(
+      makeCommand({
+        id: 'build',
+        category: 'Build',
+        helpVariants: [['build --watch', 'Watch mode']],
+      }),
+    );
+    expect(output).toContain('Forms:');
+    expect(output).toContain('build --watch');
+    expect(output).toContain('Watch mode');
+  });
+
+  it('describes a hidden, helpHidden command when asked explicitly', () => {
+    printCommandHelp(makeCommand({ id: 'internal', category: 'X', hidden: true, helpHidden: true }));
+    expect(output).toContain('internal');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// printHelpJson()
+// ---------------------------------------------------------------------------
+
+describe('printHelpJson()', () => {
+  let output: string;
+
+  beforeEach(() => {
+    output = '';
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk: string | Uint8Array) => {
+      output += String(chunk);
+      return true;
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('emits valid JSON with name, version, usage and commands, and no ANSI codes', () => {
+    printHelpJson(
+      [makeCommand({ id: 'build', category: 'Build' })],
+      makeConfig({ name: 'My CLI', version: '2.0.0', usageLine: 'node cli.js [command]' }),
+    );
+    const doc = JSON.parse(output);
+    expect(doc.name).toBe('My CLI');
+    expect(doc.version).toBe('2.0.0');
+    expect(doc.usage).toBe('node cli.js [command]');
+    expect(doc.commands).toHaveLength(1);
+    expect(output).not.toContain('\u001b');
+  });
+
+  it('lists commands in help order and leaves out helpHidden ones', () => {
+    printHelpJson(
+      [
+        makeCommand({ id: 'second', category: 'Cat', helpOrder: 2 }),
+        makeCommand({ id: 'secret', category: 'Cat', helpHidden: true }),
+        makeCommand({ id: 'first', category: 'Cat', helpOrder: 1 }),
+        makeCommand({ id: 'menu-hidden', category: 'Cat', hidden: true }),
+      ],
+      makeConfig(),
+    );
+    const ids = JSON.parse(output).commands.map((c: { id: string }) => c.id);
+    expect(ids).toEqual(['first', 'second', 'menu-hidden']);
+  });
+
+  it('maps variants, usage and details, and omits them when not declared', () => {
+    printHelpJson(
+      [
+        makeCommand({
+          id: 'build',
+          category: 'Build',
+          usage: 'cli build',
+          details: 'More.',
+          helpVariants: [['build --watch', 'Watch']],
+        }),
+        makeCommand({ id: 'plain', category: 'Build' }),
+      ],
+      makeConfig(),
+    );
+    const [build, plain] = JSON.parse(output).commands;
+    expect(build.usage).toBe('cli build');
+    expect(build.details).toBe('More.');
+    expect(build.variants).toEqual([{ command: 'build --watch', description: 'Watch' }]);
+    expect(plain).not.toHaveProperty('usage');
+    expect(plain).not.toHaveProperty('details');
+    expect(plain.variants).toEqual([]);
+  });
+
+  it('describes only the target command when one is given, even if helpHidden', () => {
+    const hidden = makeCommand({ id: 'secret', category: 'Cat', helpHidden: true });
+    printHelpJson([makeCommand({ id: 'other', category: 'Cat' }), hidden], makeConfig(), hidden);
+    const ids = JSON.parse(output).commands.map((c: { id: string }) => c.id);
+    expect(ids).toEqual(['secret']);
   });
 });

@@ -25,7 +25,9 @@ The library never calls `process.exit()`. All execution paths return a numeric e
 **Applies to:** `src/create-menu.ts`, all engine modules, all service modules.
 
 **Exception:** The entry point script provided _by the consumer_ (e.g. `scripts/cli.js`) should
-call `process.exit(await menu.run(...))`. This is user code, not library code.
+call `process.exit(await menu.run(...))`. This is user code, not library code. The release-check
+entry point `scripts/release-check.js` is developer tooling, not library code, and sets
+`process.exitCode` instead of calling `process.exit()`, so large output on a pipe is flushed.
 
 ---
 
@@ -37,7 +39,7 @@ Dependencies flow downward only:
 factory → engine → service → primitive
 ```
 
-- Engine modules (`src/menu/`, `src/setup/`) must not import from `src/create-menu.ts`.
+- Engine modules (`src/menu/`, `src/setup/`, `src/prompts/`) must not import from `src/create-menu.ts`.
 - Primitive modules (`src/colors.ts`, `src/raw-mode.ts`, `src/screen.ts`) must not import from
   service or engine modules.
 - `src/types.ts` is importable from all layers (type-only, no runtime code).
@@ -63,7 +65,7 @@ are CLI-only and not shown in the interactive menu.
 ### 6. SIGINT Cleanup Is Mandatory in Interactive Modules
 
 Any module that enters raw mode for an interactive session (`showInteractiveMenu`,
-`runCheckboxMenu`) **must**:
+`runCheckboxPrompt`, and `runCheckboxMenu` through it) **must**:
 
 1. Register a `process.on('SIGINT')` handler that calls `restoreTerminal()` and re-raises the
    signal (`process.kill(process.pid, 'SIGINT')`).
@@ -71,6 +73,47 @@ Any module that enters raw mode for an interactive session (`showInteractiveMenu
 
 Failing to do this leaves the terminal in raw mode after Ctrl+C, which corrupts the console
 for the user.
+
+---
+
+### 7. Developer Tooling Is Read-Only for Git
+
+The tooling under `scripts/` (the release-check tool) must never change a repository's refs,
+index or working tree.
+
+- **Allowlist.** `scripts/lib/git.js` issues only read-only commands: `branch --show-current`,
+  `fetch origin`, `rev-parse`, `rev-list`, `merge-tree`, `diff`, `show`, `status`, `ls-files`,
+  `tag --list`, `log` and `version`. Anything else throws before a process is spawned. Two allowed
+  commands still write by design: `fetch origin` updates remote-tracking refs and `FETCH_HEAD`, and
+  `merge-tree --write-tree` writes unreferenced objects.
+- **One spawn point.** `scripts/lib/exec.js` is the only module under `scripts/lib/` that imports
+  `node:child_process`. Entry points create one exec object with `createExec()` and inject it.
+- **One git issuer.** The `GitClient` from `git.js`, fed the injected `exec.run`, is the only code
+  that issues git commands.
+
+**Enforcement:** `tests/scripts/release-check/read-only.test.ts` scans `scripts/` and
+`tests/scripts/` statically and checks refs, status and index before and after a run.
+
+---
+
+### 8. Only the Manifest Ships from `docs/agents/`
+
+The published package carries the project manifest (`docs/agents/project-manifest/`, including
+`curation-log.md`) and nothing else under `docs/agents/`. Agent plans, history and research
+never ship.
+
+- Keep the `package.json` `files` entry for `docs/agents/` limited to `docs/agents/project-manifest`.
+  Never widen it to `docs/agents` or add `docs/agents/plans` or `docs/agents/research`.
+- When changing what ships, update `PACK_POLICY` in `scripts/lib/release-check/context.js`, the
+  `SKILL.md` S4 section and `tech-stack.md` (Distribution Format) together with `files`.
+- Keep the manifest free of secrets and of content that only makes sense inside the repository,
+  since consumers' agents read it.
+
+> **Rationale:** Consumers' agents benefit from the manifest; plans, history and research are
+> internal working material. Settled with the user on 2026-12-15 (see `curation-log.md`).
+
+**Enforcement:** Check S4 of the release-check tool compares the packed contents against
+`PACK_POLICY` (`forbidden`, `allowed`, `required`).
 
 ---
 
@@ -129,6 +172,19 @@ construction on success.
 in non-TTY mode. Raw mode syscalls are guarded but interactive output is meaningless without
 a TTY.
 
+### 6. The Manifest Ships to Consumers
+
+The project manifest is part of the published package, so it must stay free of secrets and of
+anything that only makes sense inside the repository.
+
+### 7. `<id> --help` Is Forwarded Unless the Command Declares Help Content
+
+`createMenu().run()` answers `<id> --help` / `<id> -h` itself only for commands that set `usage`
+or `details`. For every other command the flag reaches `run(args)` unchanged, because handlers
+may forward it to a sub-tool. Top-level `--help`, `-h`, `--version` and `help <id>` work for all
+commands. `Command.hidden` affects only the interactive menu; use `helpHidden` to drop a command
+from help listings.
+
 ---
 
 ## Testing Conventions
@@ -145,8 +201,13 @@ a TTY.
   beforeEach(() => { origIsTTY = process.stdout.isTTY; });
   afterEach(() => { Object.defineProperty(process.stdout, 'isTTY', { value: origIsTTY, writable: true }); });
   ```
-- Fixtures live in `fixtures/` (changelog files, `package.json`, `pyproject.toml`). Do not
-  create fixture files directly in `tests/`.
+- Fixtures live in `fixtures/` (changelog files, `package.json`, `pyproject.toml`, and the
+  captured npm output and changelogs in `fixtures/release-check/`). Do not create fixture files
+  directly in `tests/`.
+- `tests/scripts/` mirrors `scripts/`. Release-check tool tests pass a fake `exec` to
+  `runReleaseCheck()`, or `gitOnlyExec()` for git-dependent tests in temporary repositories
+  (`createTempGitRepo()`), and spawn the CLI only through `runCli()` against a temporary
+  repository, never against the real one. Shipped tooling never detects the test runner.
 - Integration tests (`tests/integration.test.ts`) are end-to-end — they call `createMenu()`
   with a real (non-mocked) `printHelp` and only stub `showInteractiveMenu` for TTY
   compatibility.

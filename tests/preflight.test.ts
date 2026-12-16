@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { PreflightError, checkNodeVersion } from '../src/preflight.js';
+import { MIN_NODE_MAJOR, PreflightError, checkNodeVersion } from '../src/preflight.js';
 
 describe('PreflightError', () => {
   it('extends Error', () => {
@@ -9,8 +9,8 @@ describe('PreflightError', () => {
   });
 
   it('carries a descriptive message', () => {
-    const err = new PreflightError('Node.js >= 18 required');
-    expect(err.message).toBe('Node.js >= 18 required');
+    const err = new PreflightError('Node.js >= 22 required');
+    expect(err.message).toBe('Node.js >= 22 required');
   });
 
   it('carries exitCode with default 1', () => {
@@ -64,12 +64,11 @@ describe('checkNodeVersion', () => {
     }
   });
 
-  it('defaults to minMajor = 18 (does not throw on current Node >= 18)', () => {
-    const major = parseInt(process.versions.node.split('.')[0], 10);
-    if (major >= 18) {
-      expect(() => checkNodeVersion()).not.toThrow();
-    } else {
-      expect(() => checkNodeVersion()).toThrow(PreflightError);
-    }
+  it('defaults to MIN_NODE_MAJOR', () => {
+    const spy = vi.spyOn(process, 'versions', 'get');
+    spy.mockReturnValue({ ...process.versions, node: `${MIN_NODE_MAJOR - 1}.9.9` });
+    expect(() => checkNodeVersion()).toThrow(`Node.js >= ${MIN_NODE_MAJOR} required`);
+    spy.mockReturnValue({ ...process.versions, node: `${MIN_NODE_MAJOR}.0.0` });
+    expect(() => checkNodeVersion()).not.toThrow();
   });
 });

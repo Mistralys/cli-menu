@@ -11,11 +11,12 @@
 **Core Philosophy:** The Project Manifest is the canonical documentation of this codebase. If
 implementation code contradicts the manifest, the **code is likely wrong**.
 
-**Manifest location:** [`docs/agents/project-manifest/`](docs/agents/project-manifest/README.md)
+**Manifest location:** [`docs/agents/project-manifest/`](docs/agents/project-manifest/README.md)  
+The manifest ships with the package and is read by consumers' agents, so keep it accurate and free of secrets.
 
 | Document | Contents |
 |----------|----------|
-| [README.md](docs/agents/project-manifest/README.md) | Project overview, version, and manifest index. |
+| [README.md](docs/agents/project-manifest/README.md) | Project overview and manifest index. |
 | [tech-stack.md](docs/agents/project-manifest/tech-stack.md) | Runtime, layered architecture, build tooling, distribution format. |
 | [file-tree.md](docs/agents/project-manifest/file-tree.md) | Annotated directory structure with layer annotations. |
 | [api-surface.md](docs/agents/project-manifest/api-surface.md) | All exported types, functions, and constants — signatures only. |
@@ -44,7 +45,7 @@ When you change the codebase, update the corresponding manifest documents:
 | Add/modify exported type or interface | `api-surface.md` |
 | Add new source file | `file-tree.md`, `api-surface.md` (if public) |
 | Add/remove npm dependency | `tech-stack.md` (`devDependencies` and/or `dependencies`) |
-| Change supported Node.js version | `tech-stack.md`, `.github/workflows/ci.yml` (matrix), `package.json` (`engines`) |
+| Change supported Node.js version | `MIN_NODE_MAJOR` in `src/preflight.ts`, `tech-stack.md`, `.github/workflows/ci.yml` (matrix), `package.json` (`engines`), `tsup.config.ts` (`target`) — `tests/node-floor.test.ts` enforces they agree; the CI matrix lists the floor plus the current LTS, and only its lowest entry must equal the floor |
 | Change layered architecture | `tech-stack.md`, `data-flows.md`, `constraints.md` |
 | Add/change dispatch step in `createMenu` | `data-flows.md` §3, `api-surface.md` §Factory |
 | Change interactive menu loop | `data-flows.md` §4 |
@@ -54,6 +55,8 @@ When you change the codebase, update the corresponding manifest documents:
 | Change naming convention | `constraints.md` |
 | Discover new limitation | `constraints.md` (Known Limitations) |
 | Add/change CLI-facing behaviour | `README.md` (user docs) |
+| Change what the package ships (`files`) | `PACK_POLICY` in `scripts/lib/release-check/context.js`, `SKILL.md` S4, `tech-stack.md` Distribution Format |
+| Add/change a release-check check | `.claude/skills/release-check/SKILL.md`, `docs/releasing.md`, `file-tree.md` |
 
 ---
 
@@ -124,9 +127,8 @@ Unclear → Pause and request user clarification
 | Property | Value |
 |----------|-------|
 | **Package** | `@mistralys/cli-menu` |
-| **Version** | 0.1.0 |
 | **Language** | TypeScript 5.8.2 (ES2022) |
-| **Runtime** | Node.js ≥ 18 (ESM) |
+| **Runtime** | Node.js ≥ 22 (ESM) |
 | **Architecture** | Layered: factory → engine → service → primitive |
 | **Package Manager** | npm |
 | **Build Tool** | tsup (dual CJS + ESM) |
@@ -142,7 +144,26 @@ Unclear → Pause and request user clarification
 | `npm run dev` | Watch-mode build. |
 | `npm test` | Run all tests once. |
 | `npm run test:watch` | Run tests in watch mode. |
-| `npm run typecheck` | Type-check without emitting (`tsc --noEmit`). |
+| `npm run typecheck` | Type-check without emitting: `src/` via `tsc --noEmit`, then the `scripts/` tooling via `tsc --noEmit -p scripts/tsconfig.json` (`checkJs`). |
+| `npm run release-check` | Runs `scripts/release-check.js`: the mechanical release and pre-merge checks, reported as a human table or JSON (`--json`). Facts only; the readiness verdict stays with the `release-check` skill. Exit codes: 0 clean, 1 a check failed, 2 usage or harness error, 3 no failure but a check did not run. `--help` lists every flag. |
+| `npm run menu` | Runs `scripts/cli.js`, the developer menu (also `menu.sh` / `menu.cmd`, which install dependencies and build `dist/` first). Needs a built `dist/`. |
+
+### Developer Scripts
+
+Repository-internal tooling, not part of the published package. Plain ESM JavaScript, Node built-ins only, type-checked by `npm run typecheck`.
+
+| Script | Purpose | Typical agent invocation |
+|--------|---------|--------------------------|
+| `scripts/release-check.js` | Mechanical release and pre-merge checks; facts only, the verdict stays with the `release-check` skill. | `node scripts/release-check.js --list` (check inventory); `node scripts/release-check.js --only <id> --json` (one check as JSON); `node scripts/release-check.js --output <file outside the repo>` (full JSON report). |
+| `scripts/cli.js` | Developer menu that dogfoods the library. Its `release-check`, `verify-dist` and `git-status` commands delegate to the tool in `scripts/lib/`. Needs `dist/` (`npm run build`). | `npm run menu`, or `node scripts/cli.js <command>`. |
+
+---
+
+## 🎯 Skills
+
+| Skill | File | Use When |
+|-------|------|----------|
+| `release-check` | [`.claude/skills/release-check/SKILL.md`](.claude/skills/release-check/SKILL.md) (read by Claude Code and by VS Code Copilot) | Branch-aware readiness check. On `main`: ready for `npm version` and `npm publish`. On any other branch: ready to merge into `main`. |
 
 ---
 
@@ -157,10 +178,11 @@ Unclear → Pause and request user clarification
 | Understand build + dispatch flows | [data-flows.md](docs/agents/project-manifest/data-flows.md) |
 | Check naming rules or invariants | [constraints.md](docs/agents/project-manifest/constraints.md) |
 | Understand the tech stack + layers | [tech-stack.md](docs/agents/project-manifest/tech-stack.md) |
-| See test fixtures | `fixtures/changelogs/` and `fixtures/manifests/` |
+| See test fixtures | `fixtures/changelogs/`, `fixtures/manifests/` and `fixtures/release-check/` |
 | Review agent work plans (historical) | `docs/agents/plans/` |
 | Review design research notes | `docs/agents/research/` |
 | User-facing configuration reference | [docs/configuration.md](docs/configuration.md) |
 | Changelog utility docs | [docs/changelog-utilities.md](docs/changelog-utilities.md) |
+| Check release or merge readiness | [`.claude/skills/release-check/SKILL.md`](.claude/skills/release-check/SKILL.md) (runs `scripts/release-check.js`; `node scripts/release-check.js --list` shows the checks) |
 | Run tests | `npm test` |
 | Build the library | `npm run build` |

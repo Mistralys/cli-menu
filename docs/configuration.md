@@ -28,6 +28,7 @@ import type { MenuConfig } from '@mistralys/cli-menu';
 | `statusLines?` | `Array<() => string>` | no | Optional status-line renderers shown below the version in the interactive menu header. Each function is called synchronously on every render; its return value is written indented by two spaces. When absent or empty, no block or extra blank line is inserted. See [Status lines](#status-lines). |
 | `firstRunRedirect?` | `boolean` | no | When `true` and all `setupComponents[].detect()` return `false` (non-empty array required), the interactive menu triggers the first-run wizard before entering the main loop. Has no effect when `onFirstRun` is absent or `setupComponents` is empty. See [First-run wizard](#first-run-wizard). |
 | `onFirstRun?` | `() => Promise<string[]>` | no | Wizard callback invoked after the 2-second skip window when `firstRunRedirect` triggers. The terminal is restored to cooked mode before this is called, so readline-based prompts work correctly. Returns an array of `SetupComponent` IDs passed to `runSetup`. See [First-run wizard](#first-run-wizard). |
+| `propagateCommandErrors?` | `boolean` | no | When `true`, an error thrown by a command in direct mode propagates out of `menu.run()` unchanged so your code can handle it. By default the library catches it, prints `Error: <message>` to stderr and returns exit code `1`. The interactive menu always catches command errors. See [Exit codes and errors](#exit-codes-and-errors). |
 
 ### Minimal example
 
@@ -183,9 +184,11 @@ import type { Command } from '@mistralys/cli-menu';
 | `label` | `string` | yes | Display label shown in the interactive menu. |
 | `category` | `string` | yes | Category group name. Commands with the same `category` are rendered together in help output under a bold header. |
 | `description` | `string` | yes | Short description shown alongside the command in help output. |
-| `run` | `(args: string[]) => void \| Promise<void>` | yes | Handler invoked when the command is selected. Receives the trailing CLI arguments after the command name. In interactive mode, any error thrown or rejected `Promise` is caught — the message is printed and the menu re-renders. The loop is never terminated by a command error. |
-| `hidden?` | `boolean` | no | When `true`, the command is not shown in the interactive menu. It remains invocable in direct mode. |
-| `helpHidden?` | `boolean` | no | When `true`, the command is excluded from `printHelp()` output. Useful for internal commands. |
+| `run` | `(args: string[]) => void \| number \| Promise<void \| number>` | yes | Handler invoked when the command is selected. Receives the trailing CLI arguments after the command name. In direct mode a returned (or resolved) integer becomes the exit code, nothing means `0`, and a non-integer number means `1`. A thrown error or rejected `Promise` prints `Error: <message>` to stderr and yields `1`. In interactive mode the return value is ignored, and any error is caught — the message is printed and the menu re-renders. The loop is never terminated by a command error. See [Exit codes and errors](#exit-codes-and-errors). |
+| `hidden?` | `boolean` | no | When `true`, the command is not shown in the interactive menu. It stays fully functional otherwise: it is invocable in direct mode and listed in help output (unless `helpHidden` is also set). |
+| `helpHidden?` | `boolean` | no | When `true`, the command is excluded from help *listings* (`help`, `--help`, `help --json`). It can still be run, and described explicitly with `help <id>`. Useful for internal commands. |
+| `usage?` | `string` | no | Full invocation line shown by `help <id>`, e.g. `node cli.js build [--watch]`. Declaring `usage` or `details` also makes `<id> --help` / `<id> -h` show the command help; see [Command help](#command-help). |
+| `details?` | `string` | no | Longer, possibly multi-line explanation shown by `help <id>`. |
 | `helpVariants?` | `HelpVariant[]` | no | Alternative command-line forms shown as sub-entries in help output, immediately after the main command entry. |
 | `helpOrder?` | `number` | no | Optional numeric sort key. Commands with `helpOrder` are sorted numerically ascending; commands without `helpOrder` retain their insertion order relative to each other. |
 
@@ -209,6 +212,78 @@ const buildCommand: Command = {
 };
 ```
 
+### Exit codes and errors
+
+In direct mode (`node cli.js <id> …`) `menu.run()` resolves to the command's exit code:
+
+| Handler outcome | Exit code |
+|---|---|
+| Returns nothing (or resolves to nothing) | `0` |
+| Returns (or resolves to) an integer | that integer |
+| Returns a non-integer number (e.g. `NaN`, `1.5`) | `1` |
+| Throws, or the returned `Promise` rejects | `1`; `Error: <message>` is written to stderr (with `propagateCommandErrors: true`, the error is rethrown instead) |
+
+```ts
+run: async (args) => {
+  const ok = await deploy(args);
+  return ok ? 0 : 2;
+},
+```
+
+The library still never calls `process.exit()` — pass the result on yourself, as in the Quick Start.
+
+To handle command errors yourself — custom logging, cleanup, a different exit code — set
+`propagateCommandErrors: true` on the `MenuConfig`. A thrown error or rejection then propagates
+out of `menu.run()` unchanged, nothing is written to stderr, and your own `try`/`catch` around
+`menu.run()` sees it:
+
+```ts
+const menu = createMenu({ /* … */ propagateCommandErrors: true });
+
+try {
+  process.exit(await menu.run(process.argv.slice(2)));
+} catch (err) {
+  myLogger.error(err);
+  process.exit(1);
+}
+```
+
+> **Upgrading:** before this option existed, a command error always propagated out of
+> `menu.run()`. The default is now to catch and report it. Code that relied on the old behaviour
+> keeps working by setting `propagateCommandErrors: true`.
+
+### Command help
+
+| Invocation | Result |
+|---|---|
+| `help`, `--help`, `-h` | The command listing. |
+| `help <id>` | Details for one command: description, category, `usage`, `details` and `helpVariants`. Works for `hidden` and `helpHidden` commands too. |
+| `<id> --help`, `<id> -h` | Same as `help <id>` — **only** for commands that declare `usage` or `details`. For every other command the flag is passed to `run`, so handlers that forward `--help` to a sub-tool keep working. |
+| `help --json`, `--help --json` | The listing as a `HelpInfo` JSON document (`name`, `version`, `usage`, `commands[]` with `id`, `category`, `description`, optional `usage`/`details`, and `variants[]`). Lists what the text listing lists, in the same order; no ANSI styling. |
+| `help <id> --json` | The same document, carrying only that command. |
+| `--version` | The resolved version string on its own line (no command given). |
+
+An unknown command name — in a direct call or after `help` — is reported on stderr with
+"did you mean" suggestions and exit code `1`. With no command and no TTY, the error lists the
+available command names.
+
+### Parsing flags
+
+`parseFlags(flags)` splits a handler's `args` into named values and positionals:
+
+```ts
+import { parseFlags } from '@mistralys/cli-menu';
+
+run: (args) => {
+  const { values, positionals } = parseFlags(args);
+  // ['--out=dist', '--watch', '-v', 'src']
+  //   → values: { out: 'dist', watch: true, v: true }, positionals: ['src']
+},
+```
+
+`--key=value` carries a value; a bare `--key` or `-k` is `true` and never consumes the next
+word; `-abc` sets `a`, `b` and `c`; `--` ends flag parsing. `values` has no prototype.
+
 ### Direct-mode-only commands
 
 Set `key: null` for commands that should only be invocable from the command line, not via the
@@ -222,7 +297,7 @@ const ciCommand: Command = {
   category:    'Internal',
   description: 'Full CI pipeline (not interactive)',
   run:         (_args) => { /* … */ },
-  hidden:      true,          // also hide from the menu list
+  hidden:      true,          // menu-only flag; the command is still runnable and listed in help
 };
 ```
 

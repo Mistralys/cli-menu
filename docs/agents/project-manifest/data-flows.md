@@ -48,21 +48,34 @@ run(argv)
     ├─ parseArgs(argv) → { command, flags }
     │
     ├─ Step 2: command === 'help'
-    │       │   printHelp(config.commands, config) → return 0
+    │       │   runHelp(flags): parseFlags → { --json, positionals[0] = target id }
+    │       │     unknown target → stderr (+ suggestions) → return 1
+    │       │     --json → printHelpJson(commands, config, target?)
+    │       │     target → printCommandHelp(target); else printHelp(commands, config)
+    │       │   → return 0
     │       │
-    ├─ Step 3: command === 'setup' && setupComponents defined
+    ├─ Steps 3–4: command === null
+    │       │   flags has --help | -h → runHelp(flags)
+    │       │   flags has --version   → stdout: resolveVersion(config) → return 0
+    │       │
+    ├─ Step 5: command === 'setup' && setupComponents defined
     │       │   runSetup(config.setupComponents, flags) → return exit code
     │       │
-    ├─ Step 4: command !== null
-    │       │   find cmd where cmd.id === command && !cmd.hidden
-    │       │   not found → stderr + return 1
-    │       │   found → cmd.run(flags) [sync or async] → return 0
+    ├─ Steps 6–7: command !== null
+    │       │   find cmd where cmd.id === command   (`hidden` is NOT consulted)
+    │       │   not found → stderr "Unknown command" + suggestSimilar() hints → return 1
+    │       │   flags has --help | -h AND (cmd.usage || cmd.details)
+    │       │       → printCommandHelp(cmd) → return 0
+    │       │   runCommand: await cmd.run(flags)
+    │       │       integer result → that code; other number → 1; nothing → 0
+    │       │       throw / reject → stderr "Error: <message>" → 1
+    │       │                        (config.propagateCommandErrors → rethrow instead)
     │       │
-    ├─ Step 6: !command && process.stdin.isTTY
+    ├─ Step 8: !command && process.stdin.isTTY
     │       │   showInteractiveMenu(config) → return 0
     │       │
-    └─ Step 7: !command && !process.stdin.isTTY
-                stderr + return 1
+    └─ Step 9: !command && !process.stdin.isTTY
+                stderr (lists available command names) + return 1
 ```
 
 ---
@@ -155,16 +168,20 @@ runSetup(components, args)
 
 ---
 
-## 6. Checkbox TUI Flow (`runCheckboxMenu`)
+## 6. Checkbox TUI Flow (`runCheckboxPrompt`)
+
+`runCheckboxMenu(components)` maps components to `CheckboxPromptItem`s (`checked` from
+`detect()`, tag `(done)`) and delegates to `runCheckboxPrompt`.
 
 ```
-runCheckboxMenu(components)
+runCheckboxPrompt(options)
     │
+    ├─ Non-TTY → null; no items → []
     ├─ Register SIGINT handler
     ├─ enterRawMode()
-    ├─ Render: each component with [x]/[ ] state; pre-detected show "(done)"
+    ├─ Render (buildCheckboxLines): items with [x]/[ ] state and optional tag
     │
-    └─ loop: waitForKeypress()
+    └─ loop: keypress → reduceCheckboxInput (pure) → redraw
            │
            ├─ ↑ / 'k'   → move cursor up
            ├─ ↓ / 'j'   → move cursor down
@@ -185,7 +202,7 @@ runCheckboxMenu(components)
 printHelp(commands, config)
     │
     ├─ Resolve version: resolveVersion(config)
-    ├─ Filter: remove hidden:true and helpHidden:true
+    ├─ Filter: remove helpHidden:true (hidden:true only affects the interactive menu)
     ├─ Stable sort by helpOrder (Infinity for unset)
     ├─ Group by category (insertion order)
     │
@@ -197,8 +214,13 @@ printHelp(commands, config)
            for each command:
                print command line (id, description)
                for each helpVariant: print variant line
-           append synthetic 'help' entry unless id:'help' already present
+           append synthetic 'help' entry (+ `help <command>`, `help --json` variants)
+           unless id:'help' already present
 ```
+
+`printCommandHelp(command)` prints one command (id, description, category, `usage`, `details`,
+`helpVariants`). `printHelpJson(commands, config, target?)` emits the same listing — via the same
+filter and sort — as a `HelpInfo` JSON document, or only `target` when given.
 
 `formatEntry(name, description)` pads `name` to the fixed `CMD_WIDTH = 28` column via
 `padEnd()`. Once `name.length >= CMD_WIDTH`, `padEnd()` is a no-op, so `formatEntry()`
@@ -213,3 +235,39 @@ both are rendered through the same `formatEntry()` call.
 
 This library has no template context or merge logic. All configuration is passed explicitly
 via `MenuConfig` — there is no ambient config resolution or file-based discovery.
+
+---
+
+## 9. Release-check tool
+
+`node scripts/release-check.js` (`npm run release-check`). Repository-internal tooling, not part of
+the library's flows above. Module contracts are in [file-tree.md](file-tree.md).
+
+```
+argv
+  → args.js          parseCliArgs() (strict); a bad flag throws UsageError
+  → context.js       createContext({exec, repo, mode, noFetch, scratch})
+                       detect mode (main → release, other branch → pre-merge, detached HEAD → null;
+                       --mode overrides), git fetch origin (failure is data), scratch directory,
+                       tool versions
+  → runner.js        select checks (--only / --skip, mode filter), run in registry order
+                       requires → a failed or unrun prerequisite blocks the check (NOT RUN)
+                       needs    → npm, git, base and fresh-base resolved before run();
+                                  an unmet need is NOT RUN, never FAIL
+  → checks/          mechanical checks run commands (npm ci, typecheck, test, build, pack, audit)
+                       or read git through GitClient and yield PASS / FAIL / NOT RUN
+                       evidence checks read the shared collectChanges() fact set (one diff per
+                       base) and yield REVIEW, never FAIL
+  → report.js        buildReport() → human table or JSON (schemaVersion 1); --output also writes
+                       the JSON to a file outside the repository
+  → exit code        0 no FAIL and no NOT RUN, 1 a FAIL, 3 no FAIL but a NOT RUN,
+                       2 usage or harness error (no results)
+```
+
+- **Failures of the tool itself.** A bug in a check becomes NOT RUN `internal-error`; it is never
+  reported as PASS or FAIL.
+- **No verdict.** Neither output format emits `READY`, `NOT READY` or `ACCEPTED`. The
+  `release-check` skill runs the tool, judges the REVIEW evidence by its own rules and issues the
+  verdict.
+- **Menu consumer.** `scripts/cli.js` calls `runReleaseCheck()` and `formatReport()` from
+  `scripts/lib/release-check/index.js` with its own `createExec()`; it holds no check logic.

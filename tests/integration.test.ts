@@ -322,4 +322,103 @@ describe('integration: createMenu()', () => {
       expect(stderr.join('')).toContain('blocked');
     });
   });
+
+  // -------------------------------------------------------------------------
+  // Agent-facing help forms and exit codes (real rendering, nothing mocked)
+  // -------------------------------------------------------------------------
+
+  describe('agent-facing behaviour', () => {
+    function configWithDetails(): MenuConfig {
+      return makeIntegrationConfig({
+        commands: [
+          {
+            id: 'deploy',
+            key: 'd',
+            label: 'Deploy',
+            category: 'Ops',
+            description: 'Ship it',
+            usage: 'node menu.js deploy --env=<name>',
+            details: 'Deploys the build to the named environment.',
+            helpVariants: [['deploy --dry-run', 'Print the plan only']],
+            run: () => {},
+          },
+          {
+            id: 'maintenance',
+            key: null,
+            label: 'Maintenance',
+            category: 'Ops',
+            description: 'Run maintenance',
+            hidden: true,
+            run: () => 7,
+          },
+        ],
+      });
+    }
+
+    it('--help prints the real listing, including a hidden command', async () => {
+      const { stdout } = captureOutput();
+      const code = await createMenu(configWithDetails()).run(['--help']);
+      const out = stdout.join('');
+      expect(code).toBe(0);
+      expect(out).toContain('deploy');
+      expect(out).toContain('maintenance');
+      expect(out).toContain('help <command>');
+    });
+
+    it('help --json emits a parseable document with the registered commands', async () => {
+      const { stdout } = captureOutput();
+      const code = await createMenu(configWithDetails()).run(['help', '--json']);
+      const doc = JSON.parse(stdout.join(''));
+      expect(code).toBe(0);
+      expect(doc.name).toBe('Integration Test Menu');
+      expect(doc.version).toBe('1.2.3');
+      expect(doc.commands.map((c: { id: string }) => c.id)).toEqual(['deploy', 'maintenance']);
+      expect(doc.commands[0].variants).toEqual([
+        { command: 'deploy --dry-run', description: 'Print the plan only' },
+      ]);
+    });
+
+    it('help <id> and <id> --help print the same command details', async () => {
+      const viaHelp = captureOutput();
+      await createMenu(configWithDetails()).run(['help', 'deploy']);
+      const first = viaHelp.stdout.join('');
+      vi.restoreAllMocks();
+      vi.spyOn(menuModule, 'showInteractiveMenu').mockResolvedValue();
+
+      const viaFlag = captureOutput();
+      await createMenu(configWithDetails()).run(['deploy', '--help']);
+      expect(viaFlag.stdout.join('')).toBe(first);
+      expect(first).toContain('Usage: node menu.js deploy --env=<name>');
+      expect(first).toContain('Deploys the build to the named environment.');
+    });
+
+    it('runs a hidden command directly and returns its exit code', async () => {
+      captureOutput();
+      expect(await createMenu(configWithDetails()).run(['maintenance'])).toBe(7);
+    });
+
+    it('turns a throwing command into stderr output and exit code 1', async () => {
+      const { stderr } = captureOutput();
+      const config = makeIntegrationConfig({
+        commands: [
+          {
+            id: 'fail',
+            key: 'f',
+            label: 'Fail',
+            category: 'General',
+            description: 'Always fails',
+            run: () => { throw new Error('disk full'); },
+          },
+        ],
+      });
+      expect(await createMenu(config).run(['fail'])).toBe(1);
+      expect(stderr.join('')).toContain('Error: disk full');
+    });
+
+    it('suggests the closest command for a typo', async () => {
+      const { stderr } = captureOutput();
+      expect(await createMenu(configWithDetails()).run(['deploi'])).toBe(1);
+      expect(stderr.join('')).toContain('Did you mean: deploy?');
+    });
+  });
 });

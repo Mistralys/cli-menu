@@ -16,12 +16,21 @@ export class PreflightError extends Error {
 }
 
 /**
+ * Minimum supported Node.js major version.
+ *
+ * Must equal the `engines.node` floor in `package.json`, the `tsup` build
+ * target and the lowest CI matrix entry; `tests/node-floor.test.ts` fails
+ * when they drift apart. Change them together.
+ */
+export const MIN_NODE_MAJOR = 22;
+
+/**
  * Built-in pre-flight check that verifies the running Node.js version meets
- * the minimum required major version.
+ * the minimum required major version (defaults to {@link MIN_NODE_MAJOR}).
  *
  * @throws {PreflightError} When the Node.js major version is below `minMajor`.
  */
-export function checkNodeVersion(minMajor: number = 18): void {
+export function checkNodeVersion(minMajor: number = MIN_NODE_MAJOR): void {
   const current = parseInt(process.versions.node.split('.')[0], 10);
   if (current < minMajor) {
     throw new PreflightError(

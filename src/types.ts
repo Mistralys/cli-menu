@@ -12,6 +12,21 @@ export interface ParsedArgs {
 }
 
 /**
+ * Structured result of `parseFlags()`.
+ *
+ * Built from the `flags` array of a `ParsedArgs`:
+ * - `--key=value` → `values.key = 'value'`
+ * - `--key` and `-k` → `values.key = true` / `values.k = true`
+ * - bare words (and everything after a `--` terminator) → `positionals`
+ */
+export interface ParsedFlags {
+  /** Named flags. Repeated flags: the last occurrence wins. Has no prototype. */
+  values: Record<string, string | true>;
+  /** Arguments that are not flags, in their original order. */
+  positionals: string[];
+}
+
+/**
  * Type alias for a pre-flight check function.
  * The function should throw `PreflightError` on failure.
  */
@@ -39,16 +54,33 @@ export interface Command {
    * Only direct-mode invocations (e.g. `node menu.js my-command --flag`)
    * receive a non-empty `args` array.
    *
+   * **Exit code (direct mode):** a handler may return an integer (or resolve
+   * to one) to set the process exit code. Returning nothing means `0`; a
+   * non-integer number counts as `1`. The interactive menu ignores the value.
+   *
    * **Error handling:** in the interactive menu, any error thrown synchronously
    * or a rejected `Promise` returned by `run` is caught automatically — the
    * message is printed to stdout and the menu re-renders. The loop is never
-   * terminated by a command error.
+   * terminated by a command error. In direct mode the error message is written
+   * to stderr and the exit code is `1`.
    */
-  run: (args: string[]) => void | Promise<void>;
-  /** When true, the command is not shown in the interactive menu. */
+  run: (args: string[]) => void | number | Promise<void | number>;
+  /**
+   * When true, the command is not shown in the interactive menu. It stays fully
+   * functional otherwise: it can be run directly, and it is listed in help
+   * output unless `helpHidden` is also set.
+   */
   hidden?: boolean;
-  /** When true, the command is excluded from help output. */
+  /** When true, the command is excluded from help *listings*. It can still be run and asked about via `help <id>`. */
   helpHidden?: boolean;
+  /**
+   * Full invocation line shown by `help <id>`, e.g. `node cli.js build [--watch]`.
+   * Declaring `usage` or `details` also makes `<id> --help` / `<id> -h` show the
+   * command help instead of forwarding the flag to `run`.
+   */
+  usage?: string;
+  /** Longer, possibly multi-line explanation shown by `help <id>`. See `usage` for the `--help` behaviour. */
+  details?: string;
   /** Alternative command-line forms shown in help output. */
   helpVariants?: HelpVariant[];
   /** Optional numeric sort key for ordering commands in help output. */
@@ -125,6 +157,15 @@ export interface MenuConfig {
    * so readline-based prompts work correctly.
    */
   onFirstRun?: () => Promise<string[]>;
+  /**
+   * When `true`, an error thrown by a command in direct mode (a synchronous
+   * throw or a rejected `Promise`) propagates out of `run()` unchanged, so the
+   * caller can report it itself. By default (`false`/absent) `run()` catches it,
+   * writes `Error: <message>` to stderr and resolves to exit code `1`.
+   *
+   * Has no effect on the interactive menu, which always catches command errors.
+   */
+  propagateCommandErrors?: boolean;
 }
 
 /**
@@ -154,4 +195,36 @@ export interface ChangelogEntry {
   title: string;
   /** Full body text of the changelog entry. */
   body: string;
+}
+
+/**
+ * Machine-readable description of one command, as emitted by `help --json`.
+ */
+export interface HelpCommandInfo {
+  /** The command id, as typed on the command line. */
+  id: string;
+  /** Category group name. */
+  category: string;
+  /** Short description. */
+  description: string;
+  /** Full invocation line, when the command declares one. */
+  usage?: string;
+  /** Longer explanation, when the command declares one. */
+  details?: string;
+  /** Alternative command-line forms. */
+  variants: Array<{ command: string; description: string }>;
+}
+
+/**
+ * Machine-readable help document, as emitted by `help --json`.
+ */
+export interface HelpInfo {
+  /** Display name of the menu application. */
+  name: string;
+  /** Resolved version string. */
+  version: string;
+  /** The usage line (`MenuConfig.usageLine`, or `process.argv[1]`). */
+  usage: string;
+  /** Listed commands in help order; `helpHidden` commands and the built-in `help` entry are not included. */
+  commands: HelpCommandInfo[];
 }

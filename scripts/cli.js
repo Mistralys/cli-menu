@@ -1,5 +1,3 @@
-#!/usr/bin/env node
-
 /**
  * CLI menu for @mistralys/cli-menu project operations.
  *
@@ -7,19 +5,26 @@
  * output and wires up developer-facing commands (pre-release checks, test,
  * build, etc.).
  *
+ * The release checks themselves are not implemented here: `release-check`,
+ * `verify-dist` and `git-status` delegate to the standalone tool in
+ * `scripts/release-check.js` (library code in `scripts/lib/`), so the menu,
+ * `npm run release-check`, CI and the release-check skill share one
+ * implementation.
+ *
  * Usage:
  *   node scripts/cli.js                  # interactive menu (TTY)
- *   node scripts/cli.js release-check    # run all pre-release checks
+ *   node scripts/cli.js release-check    # run the release-check tool and show its report
  *   node scripts/cli.js typecheck        # run TypeScript type check
  *   node scripts/cli.js test             # run test suite
  *   node scripts/cli.js build            # build dist/ output
+ *   node scripts/cli.js verify-dist      # list package entry files missing on disk
+ *   node scripts/cli.js git-status       # show uncommitted changes
  *   node scripts/cli.js help             # show all commands
  */
 
-import { existsSync, accessSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { execSync } from 'node:child_process';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 const ROOT = join(__dirname, '..');
@@ -46,205 +51,96 @@ const {
   waitForKey,
 } = await import(pathToFileURL(distIndex).href);
 
-const { readChangelogVersion, readPackageVersion } = await import(
+const { readPackageVersion } = await import(
   pathToFileURL(join(ROOT, 'dist', 'changelog', 'index.js')).href
 );
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
+// The tool modules are imported dynamically, after the dist/ guard above, so
+// a missing build is reported before anything else is loaded.
+const { createExec } = await import('./lib/exec.js');
+const { createGit } = await import('./lib/git.js');
+const { runReleaseCheck: runToolReleaseCheck, formatReport } = await import(
+  './lib/release-check/index.js'
+);
+const { findMissingDistEntries } = await import('./lib/release-check/pack.js');
 
-const CHANGELOG_PATH = join(ROOT, 'CHANGELOG.md');
+const exec = createExec();
+const git = createGit({ run: exec.run, repo: ROOT });
+
+// ---------------------------------------------------------------------------
+// npm steps (typecheck, test, build) stay on the library's `sh()` helper
+// ---------------------------------------------------------------------------
 
 /**
- * Run a shell command synchronously, returning the trimmed stdout.
- * Returns an empty string on failure.
+ * Run an npm script under a heading and print a one-line result.
+ *
+ * @param {string} heading
+ * @param {string} label
+ * @param {string[]} args npm arguments
+ * @param {string} okDetail
+ * @returns {boolean}
  */
-function capture(cmd) {
-  try {
-    return execSync(cmd, { cwd: ROOT, encoding: 'utf8' }).trim();
-  } catch {
-    return '';
-  }
+function runNpmStep(heading, label, args, okDetail) {
+  log(`\n${C.bold(heading)}`);
+  const code = sh(NPM, args, { cwd: ROOT });
+  const ok = code === 0;
+  log(`  ${ok ? C.green('✓') : C.red('✗')} ${label} — ${ok ? okDetail : `exit code ${code}`}`);
+  return ok;
 }
-
-/**
- * Print a check result line.
- */
-function printCheck(label, passed, detail) {
-  const icon = passed ? C.green('✓') : C.red('✗');
-  const msg = detail ? `${label} — ${detail}` : label;
-  log(`  ${icon} ${msg}`);
-}
-
-/**
- * Compare two semver strings (vX.Y.Z). Returns >0 if a > b.
- */
-function semverCompare(a, b) {
-  const pa = a.replace(/^v/, '').split('.').map(Number);
-  const pb = b.replace(/^v/, '').split('.').map(Number);
-  for (let i = 0; i < 3; i++) {
-    if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) - (pb[i] ?? 0);
-  }
-  return 0;
-}
-
-// ---------------------------------------------------------------------------
-// Individual checks
-// ---------------------------------------------------------------------------
 
 function checkTypecheck() {
-  log(`\n${C.bold('TypeScript type check')}`);
-  const code = sh(NPM, ['run', 'typecheck'], { cwd: ROOT });
-  printCheck('typecheck', code === 0, code === 0 ? 'no errors' : `exit code ${code}`);
-  return code === 0;
+  return runNpmStep('TypeScript type check', 'typecheck', ['run', 'typecheck'], 'no errors');
 }
 
 function checkTest() {
-  log(`\n${C.bold('Test suite')}`);
-  const code = sh(NPM, ['test'], { cwd: ROOT });
-  printCheck('tests', code === 0, code === 0 ? 'all tests passed' : `exit code ${code}`);
-  return code === 0;
+  return runNpmStep('Test suite', 'tests', ['test'], 'all tests passed');
 }
 
 function checkBuild() {
-  log(`\n${C.bold('Build')}`);
-  const code = sh(NPM, ['run', 'build'], { cwd: ROOT });
-  printCheck('build', code === 0, code === 0 ? 'dist/ produced' : `exit code ${code}`);
-  return code === 0;
-}
-
-function checkDistOutput() {
-  log(`\n${C.bold('Verify dist output')}`);
-  const requiredFiles = [
-    'dist/index.js',
-    'dist/index.cjs',
-    'dist/changelog/index.js',
-    'dist/changelog/index.cjs',
-  ];
-  let allPresent = true;
-  for (const file of requiredFiles) {
-    const fullPath = join(ROOT, file);
-    try {
-      accessSync(fullPath);
-      printCheck(file, true);
-    } catch {
-      printCheck(file, false, 'missing');
-      allPresent = false;
-    }
-  }
-  return allPresent;
-}
-
-function checkChangelogVersionAhead() {
-  log(`\n${C.bold('Changelog version ahead check')}`);
-  const changelogVersion = readChangelogVersion(CHANGELOG_PATH);
-  const packageVersion = readPackageVersion(ROOT);
-
-  if (changelogVersion === 'unknown') {
-    printCheck('changelog version', false, 'could not parse CHANGELOG.md');
-    return false;
-  }
-  if (packageVersion === 'unknown') {
-    printCheck('package.json version', false, 'could not read package.json');
-    return false;
-  }
-
-  const ahead = semverCompare(changelogVersion, packageVersion) > 0;
-  printCheck(
-    'version ahead',
-    ahead,
-    `CHANGELOG.md: ${changelogVersion}, package.json: ${packageVersion}` +
-      (ahead ? '' : ' — changelog must be ahead of package.json'),
-  );
-  return ahead;
-}
-
-/**
- * Verify that no Git tag exists for the changelog version, with or without
- * the `v` prefix. `npm version` creates `vX.Y.Z`; a hand-made `X.Y.Z` tag
- * would collide with the release it is meant to mark.
- */
-function checkTagGap() {
-  log(`\n${C.bold('Git tag gap check')}`);
-  const changelogVersion = readChangelogVersion(CHANGELOG_PATH);
-  if (changelogVersion === 'unknown') {
-    printCheck('git tag', false, 'could not parse CHANGELOG.md');
-    return false;
-  }
-  const bare = changelogVersion.replace(/^v/, '');
-  const existing = capture('git tag --list')
-    .split(/\r?\n/)
-    .filter((tag) => tag === bare || tag === `v${bare}`);
-  const free = existing.length === 0;
-  printCheck(
-    'git tag',
-    free,
-    free
-      ? `no tag for ${bare} (checked "${bare}" and "v${bare}")`
-      : `tag already exists: ${existing.join(', ')}`,
-  );
-  return free;
-}
-
-function checkGitClean() {
-  log(`\n${C.bold('Git working tree')}`);
-  const status = capture('git status --short');
-  const clean = status.length === 0;
-  printCheck(
-    'working tree',
-    clean,
-    clean ? 'clean' : `uncommitted changes:\n${status}`,
-  );
-  return clean;
+  return runNpmStep('Build', 'build', ['run', 'build'], 'dist/ produced');
 }
 
 // ---------------------------------------------------------------------------
-// Composite commands
+// Delegating commands
 // ---------------------------------------------------------------------------
 
-async function runReleaseCheck() {
-  log(C.bold('\n  Pre-Release Check\n'));
-
-  const results = [];
-
-  // 1. Changelog version ahead
-  results.push(['Changelog version ahead', checkChangelogVersionAhead()]);
-
-  // 2. Git tag gap
-  results.push(['Git tag gap', checkTagGap()]);
-
-  // 3. TypeScript type check
-  results.push(['TypeScript type check', checkTypecheck()]);
-
-  // 4. Test suite
-  results.push(['Test suite', checkTest()]);
-
-  // 5. Build
-  results.push(['Build', checkBuild()]);
-
-  // 6. Verify dist output
-  results.push(['Dist output', checkDistOutput()]);
-
-  // 7. Git working tree
-  results.push(['Git working tree', checkGitClean()]);
-
-  // Summary
-  log(C.bold('\n  Summary\n'));
-  const allPassed = results.every(([, ok]) => ok);
-  for (const [label, ok] of results) {
-    printCheck(label, ok);
+async function releaseCheckCommand() {
+  try {
+    const report = await runToolReleaseCheck({ exec, repo: ROOT });
+    log(formatReport(report, { color: Boolean(process.stdout.isTTY) }));
+  } catch (err) {
+    log(C.red(`  release-check failed: ${err instanceof Error ? err.message : String(err)}`));
   }
-
-  log('');
-  if (allPassed) {
-    log(C.green('  All checks passed — ready to release.\n'));
-  } else {
-    const failed = results.filter(([, ok]) => !ok).map(([label]) => label);
-    log(C.red(`  ${failed.length} check(s) failed: ${failed.join(', ')}\n`));
-  }
-
   await waitForKey();
+}
+
+function verifyDistCommand() {
+  log(`\n${C.bold('Verify dist output')}`);
+  try {
+    const missing = findMissingDistEntries(ROOT);
+    if (missing.length === 0) {
+      log(`  ${C.green('✓')} all package entry files present`);
+    } else {
+      for (const entry of missing) log(`  ${C.red('✗')} ${entry} — missing`);
+    }
+  } catch (err) {
+    log(C.red(`  Cannot verify dist: ${err instanceof Error ? err.message : String(err)}`));
+  }
+}
+
+async function gitStatusCommand() {
+  log(`\n${C.bold('Git working tree')}`);
+  try {
+    const { entries } = await git.readWorkingTreeStatus();
+    if (entries.length === 0) {
+      log(`  ${C.green('✓')} working tree clean`);
+    } else {
+      log(`  ${C.red('✗')} uncommitted changes:`);
+      for (const e of entries) log(`    ${e.status} ${e.path}`);
+    }
+  } catch (err) {
+    log(C.red(`  git status failed: ${err instanceof Error ? err.message : String(err)}`));
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -261,7 +157,7 @@ const menu = createMenu({
   ],
   version: () => readPackageVersion(ROOT),
   workspaceRoot: ROOT,
-  preflightChecks: [() => checkNodeVersion(18)],
+  preflightChecks: [() => checkNodeVersion()],
   commands: [
     // --- Release ---
     {
@@ -269,8 +165,8 @@ const menu = createMenu({
       key: 'r',
       label: 'Release Check',
       category: 'Release',
-      description: 'Run all pre-release checks (mirrors CI + release gates)',
-      run: () => runReleaseCheck(),
+      description: 'Run the release-check tool and show its report',
+      run: () => releaseCheckCommand(),
     },
 
     // --- Development ---
@@ -306,7 +202,7 @@ const menu = createMenu({
       label: 'Verify Dist',
       category: 'Info',
       description: 'Check that all expected dist output files exist',
-      run: () => { checkDistOutput(); },
+      run: () => { verifyDistCommand(); },
     },
     {
       id: 'git-status',
@@ -314,7 +210,7 @@ const menu = createMenu({
       label: 'Git Status',
       category: 'Info',
       description: 'Check if the Git working tree is clean',
-      run: () => { checkGitClean(); },
+      run: () => gitStatusCommand(),
     },
   ],
 });

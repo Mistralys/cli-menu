@@ -14,7 +14,9 @@ all from a single `createMenu()` call. No dependencies, no framework, no boilerp
 
 - **Interactive TUI menu** — keypress navigation with categories, labels, and descriptions
 - **Direct command dispatch** — invoke any command by name from the shell (`node cli.js build`)
-- **Auto-generated help** — `--help` renders a formatted reference from your command definitions
+- **Auto-generated help** — `--help` renders a formatted reference from your command definitions; `help <command>` shows one command in detail and `help --json` is machine-readable
+- **Script- and agent-friendly** — commands return exit codes, errors go to stderr, and a mistyped command name gets a "did you mean" hint
+- **Checkbox prompt** — a reusable `runCheckboxPrompt()` multi-select with pre-checked items
 - **Setup wizard** — guided multi-step environment setup via `--setup`
 - **Pre-flight checks** — validate the environment at startup before anything runs
 - **Script runners** — synchronous and async child-process helpers with cross-platform defaults
@@ -24,7 +26,7 @@ all from a single `createMenu()` call. No dependencies, no framework, no boilerp
 
 ## Requirements
 
-- Node.js ≥ 18.0.0
+- Node.js ≥ 22.0.0
 
 ## Quick Start
 
@@ -73,6 +75,51 @@ node cli.js --help
 The library **never** calls `process.exit()` itself. `menu.run()` resolves to a numeric exit
 code — `0` on success, non-zero on failure — so you stay in control.
 
+## Scripting and Agents
+
+Everything the interactive menu does is reachable non-interactively, which is what scripts, CI
+and AI agents need:
+
+```
+node cli.js --help                # list all commands (also: -h, help)
+node cli.js help build            # details for one command (also: build --help, when declared)
+node cli.js help --json           # machine-readable listing; `help build --json` for one command
+node cli.js --version             # the bare version string
+node cli.js biuld                 # "Unknown command: biuld — Did you mean: build?" (exit 1)
+```
+
+- **Exit codes** — a command handler may return an integer (or resolve to one) to set the exit
+  code; returning nothing is `0`. A handler that throws prints `Error: <message>` to stderr and
+  yields `1`; set `propagateCommandErrors: true` to receive the error from `menu.run()` instead.
+- **Command help** — give a command a `usage` and/or `details` text to have `help <id>` (and
+  `<id> --help`) describe it. Without them, `--help` is forwarded to the handler as before.
+- **Flags** — `parseFlags(flags)` turns a handler's `args` into `{ values, positionals }`
+  (`--key=value`, `--flag`, `-abc`, `--`).
+- **Hiding commands** — `hidden: true` removes a command from the interactive menu only; it still
+  runs directly and is still listed in help. Add `helpHidden: true` to drop it from help listings.
+
+See the [configuration reference](docs/configuration.md#command) for the full details.
+
+## Checkbox Prompt
+
+`runCheckboxPrompt` shows a keyboard-driven multi-select and resolves with the checked ids,
+or `null` on cancel (`q`) or in a non-TTY:
+
+```ts
+import { runCheckboxPrompt } from '@mistralys/cli-menu';
+
+const ids = await runCheckboxPrompt({
+  title: 'Select parts to publish:',
+  items: [
+    { id: 'personas', label: 'Personas', desc: 'Agent persona files', checked: true },
+    { id: 'skills', label: 'Skills', checked: false, tag: '(new)' },
+  ],
+});
+```
+
+Keys: ↑/↓ or j/k navigate, Space toggles, `a` toggles all, Enter confirms, `q` cancels.
+`reduceCheckboxInput` and `buildCheckboxLines` expose the pure state and rendering logic.
+
 ## Sub-path Exports
 
 The package ships two sub-paths:
@@ -96,6 +143,7 @@ import { readChangelogVersion } from '@mistralys/cli-menu/changelog';
 | [Configuration Reference](docs/configuration.md) | All `MenuConfig`, `Command`, and `SetupComponent` properties with examples |
 | [Changelog Utilities](docs/changelog-utilities.md) | Reading versions from changelogs, `package.json`, and `pyproject.toml` |
 | [Releasing](docs/releasing.md) | Maintainer release guide — checklist, tag naming, NPM/Git/GitHub order |
+| Project manifest | For AI agents: ships at `node_modules/@mistralys/cli-menu/docs/agents/project-manifest/` — start with its [README](docs/agents/project-manifest/README.md) |
 | [CHANGELOG.md](CHANGELOG.md) | Version history |
 
 ## Repositories

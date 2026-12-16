@@ -8,7 +8,7 @@ Replace `X.Y.Z` with the new version. **Never create the tag yourself** — `npm
 
 1. Add the changelog entry as the topmost `## vX.Y.Z - Title` heading. **Do not touch the `package.json` version.**
 2. Commit the changelog and any other pending changes.
-3. Run the release check: `npm run release-check` (or `r` in the menu). Fix anything it reports and re-run.
+3. Run the release check: `npm run release-check` (or `r` in the menu). Exit code 0 means no failure and nothing skipped; 1 means a check failed, 2 a usage or harness error, 3 no failure but a check did not run. Fix anything it reports and re-run.
 4. `npm login` if you are not logged in.
 5. `npm version X.Y.Z` — bumps `package.json` and the lock file, commits, and creates the tag **`vX.Y.Z`** (with the `v`).
 6. `npm publish`
@@ -36,17 +36,20 @@ At release-check time `CHANGELOG.md` already documents the new version while `pa
 
 ## What the release check covers
 
-`npm run release-check` runs:
+`npm run release-check` runs `scripts/release-check.js`, which detects the mode from the current branch (`main` is a release check, any other branch a pre-merge check; `--mode` overrides it). The shared quality gates run in both modes: clean install, type check, test suite, build and dist output, packed contents, and dependency advisories. The packed-contents check (S4) enforces a pack policy: the package ships `dist/`, the `docs/*.md` guides and the project manifest only; `src/`, `tests/`, `fixtures/`, `scripts/` and the rest of `docs/agents/` are forbidden, and the manifest README is required. This enforces the shipped-docs boundary. Release mode adds the branch state, changelog version and finalization, git tag gap, publish access and working-tree checks. Pre-merge mode adds the merge-readiness, changelog heading, version-field, tag, invariant and branch-hygiene checks, plus evidence for the changelog entry, SIGINT cleanup, source-to-test map and manifest documents.
 
-| Check | Expected |
-|-------|----------|
-| Changelog version ahead | Changelog version > `package.json` version |
-| Git tag gap | No `X.Y.Z` or `vX.Y.Z` tag for the changelog version |
-| Type check | No errors |
-| Test suite | All pass |
-| Build | `dist/` produced |
-| Dist output | Required `dist/` entry files exist |
-| Git working tree | Clean — commit before `npm version` |
+Run `node scripts/release-check.js --list` for the current inventory with each check's id, mode and requirements (add `--json` for JSON), and `--help` for every flag. Use `--only <id>` to run a single check and `--output <file>` to save the JSON report. `--output` takes a file path, not a directory; passing a directory fails with `EISDIR`.
+
+## Branch-aware check: the `release-check` skill
+
+AI agents can run the same checks, and a pre-merge variant, through the [`release-check` skill](../.claude/skills/release-check/SKILL.md). The skill reads the current branch:
+
+- **On `main`:** a release check. It runs the tool in release mode, which covers the checks above (including the clean install, `npm pack --dry-run`, `npm audit --omit=dev --audit-level=high`, `main` matching `origin/main`, a finalized changelog with no `**WIP; UNRELEASED**` marker, and `npm whoami`), then judges the evidence the tool only gathers and issues the verdict.
+- **On any other branch:** a pre-merge check. It runs the tool in pre-merge mode: the same quality gates, plus a dry-run merge against `origin/main` (`git merge-tree --write-tree`), a changelog entry for the branch, a `package.json` version that the branch left alone, the zero-dependency and no-`process.exit()` invariants, tests and manifest documents for the change, and branch hygiene. Passing it means ready to merge, not ready to release.
+
+The checks run the repository's own scripts (`npm ci`, `npm test`, `npm run build`), so run the release check only on a checkout you trust: a hostile branch could execute arbitrary code through them.
+
+The skill only reports; it never commits, tags or pushes. `npm run release-check` remains available as a quick local run. It detects the branch mode and exits non-zero on a failed check (1) or a check that did not run (3), but it reports facts only: it never grants a verdict, and evidence checks (such as the manifest documents) still need the skill's judgement.
 
 ## Order matters
 
