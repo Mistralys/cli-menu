@@ -41,9 +41,10 @@ export function renderMenu(config: MenuConfig): void {
   }
 
   // Commands grouped by category (insertion order of first occurrence).
-  // Excluded from the interactive menu: hidden:true (not shown anywhere) or
-  // key:null (CLI-only commands). helpHidden commands are intentionally included
-  // here — that flag only suppresses output in printHelp(), not the menu.
+  // Excluded from the interactive menu: hidden:true (menu-only flag — such a
+  // command stays runnable and listed in help) or key:null (CLI-only commands).
+  // helpHidden commands are intentionally included here — that flag only
+  // suppresses output in printHelp(), not the menu.
   const interactive: Command[] = config.commands.filter((c) => !c.hidden && c.key !== null);
 
   const categoryOrder: string[] = [];

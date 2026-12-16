@@ -60,10 +60,11 @@ src/
 │  ── Service layer ─────────────────────────────────────────────
 ├── runners.ts                   ← Script runners: runScript(), runLongScript(), sh(),
 │                                   IS_WIN, NPM
-├── parser.ts                    ← CLI arg parsing: parseArgs(), ParsedArgs (re-export)
+├── parser.ts                    ← CLI arg parsing: parseArgs(), parseFlags(), ParsedArgs / ParsedFlags (re-export)
+├── suggest.ts                   ← "Did you mean" matching: suggestSimilar() (internal, not exported)
 ├── preflight.ts                 ← Pre-flight: checkNodeVersion(), PreflightError
 ├── version.ts                   ← Version resolver: resolveVersion()
-├── help.ts                      ← Help renderer: printHelp()
+├── help.ts                      ← Help renderers: printHelp(), printCommandHelp(), printHelpJson()
 │
 │  ── Engine layer ──────────────────────────────────────────────
 ├── menu/
@@ -381,8 +382,9 @@ tests/
 ├── changelog.test.ts            ← Changelog sub-path utilities (readChangelogVersion() and related)
 ├── colors.test.ts               ← ANSI color helper tests
 ├── create-menu.test.ts          ← createMenu() unit tests
-├── help.test.ts                 ← printHelp() tests
-├── parser.test.ts               ← parseArgs() tests
+├── help.test.ts                 ← printHelp() / printCommandHelp() / printHelpJson() tests
+├── parser.test.ts               ← parseArgs() / parseFlags() tests
+├── suggest.test.ts              ← suggestSimilar() tests
 ├── preflight.test.ts            ← PreflightError / checkNodeVersion() tests
 ├── node-floor.test.ts           ← Guard: Node floor agrees across MIN_NODE_MAJOR, engines, tsup, CI
 ├── runners.test.ts              ← runScript() / runLongScript() / sh() tests

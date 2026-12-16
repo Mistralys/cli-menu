@@ -7,6 +7,14 @@ The user guides and the project manifest now ship inside the NPM package, so age
 projects can read how the menu works. Help output also no longer fuses over-long command names
 into their descriptions.
 
+- Core: `hidden` now hides a command from the interactive menu only; it still runs directly and is listed in help (use `helpHidden` to drop it from help).
+- Core: Command handlers can return an exit code; an error thrown by a command is printed to stderr and exits with code 1.
+- Core: Added `propagateCommandErrors` to let command errors propagate out of `run()` instead of being reported.
+- Core: Unknown commands get "did you mean" suggestions, and the non-interactive no-command error lists the available commands.
+- Help: `--help`, `-h` and `--version` now work without a command.
+- Help: Added `help <command>` (with new `usage` and `details` fields) and `<command> --help` for commands that declare them.
+- Help: Added `help --json` for a machine-readable command listing.
+- Parser: Added `parseFlags()` to split handler arguments into values and positionals.
 - Prompts: Added a public, reusable checkbox selector with pre-checked items.
 - Help: Fixed over-long command names running into their descriptions.
 - Docs: Bundled the user guides and the project manifest in the NPM package.

@@ -14,9 +14,14 @@ Creates the main menu entry point. Validates `Command.key` values at constructio
 if any key has length ≠ 1). Returns `{ run(argv) }` where `run` dispatches commands and
 returns a `Promise<number>` exit code.
 
-**Dispatch order:** (1) pre-flight checks → (2) `help` → (3) `setup` (if `setupComponents`
-defined) → (4) known command → (5) unknown command → (6) interactive menu (TTY) → (7) no-TTY
-error.
+**Dispatch order:** (1) pre-flight checks → (2) `help` (listing, `help <id>`, `--json`) → (3)
+no command + `--help`/`-h` → same as `help` → (4) no command + `--version` → prints the version →
+(5) `setup` (if `setupComponents` defined) → (6) known command (`<id> --help`/`-h` shows its
+details when it declares `usage`/`details`; otherwise `run(flags)`; exit code = returned
+integer, `0` for nothing, `1` for a non-integer number or a thrown error, whose message goes to
+stderr; rethrown instead when `propagateCommandErrors` is set) → (7) unknown command (stderr error with "did you mean" suggestions, exit `1`) → (8)
+interactive menu (TTY) → (9) no-TTY error listing the available commands. `hidden` does not
+affect dispatch.
 
 Never calls `process.exit()`.
 
@@ -39,6 +44,7 @@ interface MenuConfig {
   statusLines?:       Array<() => string>;     // called sync on each render; throws propagate uncaught
   firstRunRedirect?:  boolean;                  // trigger first-run redirect when all setupComponents undetected
   onFirstRun?:        () => Promise<string[]>;  // invoked after 2s skip window; terminal is in cooked mode
+  propagateCommandErrors?: boolean;             // direct mode: rethrow command errors from run() instead of stderr + exit 1
 }
 ```
 
@@ -54,9 +60,15 @@ interface Command {
   // Only direct-mode invocations supply a non-empty args array.
   // Interactive errors (sync throws + async rejections) are caught: message is
   // printed via log(), waitForKey() shown, then menu re-renders. Loop never exits.
-  run:           (args: string[]) => void | Promise<void>;
-  hidden?:       boolean;            // excluded from menu AND help
-  helpHidden?:   boolean;            // excluded from help only
+  // Direct mode: returned/resolved integer = exit code, nothing = 0, non-integer = 1,
+  // throw/reject = stderr message + 1. The interactive menu ignores the return value.
+  run:           (args: string[]) => void | number | Promise<void | number>;
+  hidden?:       boolean;            // excluded from the interactive menu ONLY (still runs, still in help)
+  helpHidden?:   boolean;            // excluded from help listings (still runs; `help <id>` still works)
+  usage?:        string;             // invocation line shown by `help <id>`
+  details?:      string;             // longer text shown by `help <id>`
+  // Declaring `usage` or `details` makes `<id> --help` / `-h` show the command help
+  // instead of forwarding the flag to `run`.
   helpVariants?: HelpVariant[];
   helpOrder?:    number;
 }
@@ -91,6 +103,28 @@ interface ParsedArgs {
   flags:   string[];
 }
 ```
+
+### `ParsedFlags`
+```ts
+interface ParsedFlags {
+  values:      Record<string, string | true>;   // prototype-less; last occurrence wins
+  positionals: string[];
+}
+```
+
+### `HelpCommandInfo`, `HelpInfo`
+```ts
+interface HelpCommandInfo {
+  id: string; category: string; description: string;
+  usage?: string; details?: string;
+  variants: Array<{ command: string; description: string }>;
+}
+interface HelpInfo {
+  name: string; version: string; usage: string;
+  commands: HelpCommandInfo[];   // help-order, helpHidden and the built-in `help` entry excluded
+}
+```
+The document emitted by `help --json`.
 
 ### `ScriptRunnerOptions`
 ```ts
@@ -135,6 +169,14 @@ function parseArgs(argv: string[]): ParsedArgs
 ```
 Splits `process.argv.slice(2)` into command + flags. The first non-flag argument is the
 command; all others are flags. Leading flag → `command: null`.
+
+### `parseFlags(flags)`
+```ts
+function parseFlags(flags: string[]): ParsedFlags
+```
+Splits the `flags` of a `ParsedArgs` into named values and positionals: `--key=value` → string,
+`--key` / `-k` → `true` (a following bare word is never consumed), `-abc` → three `true` values,
+`--` ends flag parsing, a lone `-` is positional.
 
 ---
 
@@ -192,8 +234,24 @@ Returns `config.version` as-is if a string; invokes and returns it if a function
 ```ts
 function printHelp(commands: Command[], config: MenuConfig): void
 ```
-Prints formatted help to stdout. Filters hidden commands, stable-sorts by `helpOrder`, groups
-by category, renders `helpVariants`, appends a synthetic `help` entry unless already present.
+Prints formatted help to stdout. Omits `helpHidden` commands (`hidden` does not affect help),
+stable-sorts by `helpOrder`, groups by category, renders `helpVariants`, appends a synthetic
+`help` entry (with `help <command>` and `help --json` variants) unless a `help` command is
+already registered.
+
+### `printCommandHelp(command)`
+```ts
+function printCommandHelp(command: Command): void
+```
+Prints one command's details to stdout: id, description, category, `usage`, `details` and
+`helpVariants` (each section only when present). Shows `hidden`/`helpHidden` commands too.
+
+### `printHelpJson(commands, config, target?)`
+```ts
+function printHelpJson(commands: Command[], config: MenuConfig, target?: Command): void
+```
+Writes a `HelpInfo` JSON document to stdout (no ANSI). Lists the commands `printHelp()` lists, in
+the same order; with `target`, only that command (even when `helpHidden`).
 
 ---
 

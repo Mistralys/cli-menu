@@ -48,21 +48,34 @@ run(argv)
     ├─ parseArgs(argv) → { command, flags }
     │
     ├─ Step 2: command === 'help'
-    │       │   printHelp(config.commands, config) → return 0
+    │       │   runHelp(flags): parseFlags → { --json, positionals[0] = target id }
+    │       │     unknown target → stderr (+ suggestions) → return 1
+    │       │     --json → printHelpJson(commands, config, target?)
+    │       │     target → printCommandHelp(target); else printHelp(commands, config)
+    │       │   → return 0
     │       │
-    ├─ Step 3: command === 'setup' && setupComponents defined
+    ├─ Steps 3–4: command === null
+    │       │   flags has --help | -h → runHelp(flags)
+    │       │   flags has --version   → stdout: resolveVersion(config) → return 0
+    │       │
+    ├─ Step 5: command === 'setup' && setupComponents defined
     │       │   runSetup(config.setupComponents, flags) → return exit code
     │       │
-    ├─ Step 4: command !== null
-    │       │   find cmd where cmd.id === command && !cmd.hidden
-    │       │   not found → stderr + return 1
-    │       │   found → cmd.run(flags) [sync or async] → return 0
+    ├─ Steps 6–7: command !== null
+    │       │   find cmd where cmd.id === command   (`hidden` is NOT consulted)
+    │       │   not found → stderr "Unknown command" + suggestSimilar() hints → return 1
+    │       │   flags has --help | -h AND (cmd.usage || cmd.details)
+    │       │       → printCommandHelp(cmd) → return 0
+    │       │   runCommand: await cmd.run(flags)
+    │       │       integer result → that code; other number → 1; nothing → 0
+    │       │       throw / reject → stderr "Error: <message>" → 1
+    │       │                        (config.propagateCommandErrors → rethrow instead)
     │       │
-    ├─ Step 6: !command && process.stdin.isTTY
+    ├─ Step 8: !command && process.stdin.isTTY
     │       │   showInteractiveMenu(config) → return 0
     │       │
-    └─ Step 7: !command && !process.stdin.isTTY
-                stderr + return 1
+    └─ Step 9: !command && !process.stdin.isTTY
+                stderr (lists available command names) + return 1
 ```
 
 ---
@@ -189,7 +202,7 @@ runCheckboxPrompt(options)
 printHelp(commands, config)
     │
     ├─ Resolve version: resolveVersion(config)
-    ├─ Filter: remove hidden:true and helpHidden:true
+    ├─ Filter: remove helpHidden:true (hidden:true only affects the interactive menu)
     ├─ Stable sort by helpOrder (Infinity for unset)
     ├─ Group by category (insertion order)
     │
@@ -201,8 +214,13 @@ printHelp(commands, config)
            for each command:
                print command line (id, description)
                for each helpVariant: print variant line
-           append synthetic 'help' entry unless id:'help' already present
+           append synthetic 'help' entry (+ `help <command>`, `help --json` variants)
+           unless id:'help' already present
 ```
+
+`printCommandHelp(command)` prints one command (id, description, category, `usage`, `details`,
+`helpVariants`). `printHelpJson(commands, config, target?)` emits the same listing — via the same
+filter and sort — as a `HelpInfo` JSON document, or only `target` when given.
 
 `formatEntry(name, description)` pads `name` to the fixed `CMD_WIDTH = 28` column via
 `padEnd()`. Once `name.length >= CMD_WIDTH`, `padEnd()` is a no-op, so `formatEntry()`

@@ -177,6 +177,14 @@ a TTY.
 The project manifest is part of the published package, so it must stay free of secrets and of
 anything that only makes sense inside the repository.
 
+### 7. `<id> --help` Is Forwarded Unless the Command Declares Help Content
+
+`createMenu().run()` answers `<id> --help` / `<id> -h` itself only for commands that set `usage`
+or `details`. For every other command the flag reaches `run(args)` unchanged, because handlers
+may forward it to a sub-tool. Top-level `--help`, `-h`, `--version` and `help <id>` work for all
+commands. `Command.hidden` affects only the interactive menu; use `helpHidden` to drop a command
+from help listings.
+
 ---
 
 ## Testing Conventions
